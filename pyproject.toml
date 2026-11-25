@@ -1,0 +1,76 @@
+[project]
+name = "quantjudge"
+version = "0.1.0"
+description = "A quantized reward model that picks the best of N chat answers, with a self-retraining MLOps pipeline."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+dependencies = [
+    "datasets>=4.0",
+    "dvc[gs]>=3.67",
+    "google-cloud-storage>=3.0",
+    "jinja2>=3.1",
+    "mlflow-skinny>=3.18,<3.19",
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "pyarrow>=18.0",
+    "pydantic>=2.9",
+    "python-dotenv>=1.0",
+    "pyyaml>=6.0",
+    "transformers>=5.15,<=5.21.0",
+    "typer>=0.15",
+]
+
+[project.optional-dependencies]
+# GPU training, merging and quantization. Installed in the pipeline image.
+train = [
+    "accelerate>=1.10",
+    "llmcompressor==0.15.0",
+    "peft>=0.17",
+    "torch>=2.10,<=2.14.1",
+    "trl>=1.10",
+]
+# The API in front of the vLLM servers.
+serve = [
+    "fastapi>=0.120",
+    "httpx>=0.28",
+    "prometheus-client>=0.21",
+    "scikit-learn>=1.6",
+    "uvicorn[standard]>=0.34",
+]
+# Drift reports.
+monitor = [
+    "evidently>=0.7.23,<0.8",
+]
+
+[project.scripts]
+qj = "quantjudge.cli:app"
+
+[dependency-groups]
+dev = [
+    "detect-secrets>=1.5",
+    "pre-commit>=4.0",
+    "pytest>=8.3",
+    "ruff>=0.13",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/quantjudge"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "network: needs to download from the Hugging Face Hub",
+]

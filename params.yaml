@@ -1,0 +1,47 @@
+# Every number that drives a decision lives here. When a value is fixed for good, copy it into
+# PLAN.md's Decisions section in the same commit.
+
+models:
+  judge_base: Qwen/Qwen3-1.7B
+  judge_fallback: Qwen/Qwen3-0.6B
+  chat: Qwen/Qwen2.5-1.5B-Instruct
+  reference_judge: Skywork/Skywork-Reward-V2-Llama-3.1-8B
+  upper_bound_judge: Skywork/Skywork-Reward-V2-Qwen3-1.7B
+
+data:
+  dataset: nvidia/HelpSteer3
+  subset: preference
+  revision: null          # pinned to a commit hash in phase 2
+  max_length: 2048        # provisional; set by the EDA in phase 2
+  final_test_pairs: 3000
+  bestofn_prompts_per_domain: 125
+  seed: 2701
+
+batches:
+  # Pairs per batch and domain shares (general, stem, code, multilingual). Provisional; set by
+  # the EDA in phase 2 and possibly the drift check in phase 3.
+  sizes: [6000, 3000, 3000, 3000, 3000, 3000, 3000, 3000]
+  mix:
+    - [0.85, 0.15, 0.00, 0.00]
+    - [0.70, 0.15, 0.15, 0.00]
+    - [0.60, 0.15, 0.20, 0.05]
+    - [0.50, 0.10, 0.25, 0.15]
+    - [0.40, 0.10, 0.30, 0.20]
+    - [0.30, 0.10, 0.30, 0.30]
+    - [0.25, 0.10, 0.30, 0.35]
+    - [0.20, 0.10, 0.30, 0.40]
+  gate_slice_pairs: 500
+  gate_slice_pairs_first: 1000
+  early_stop_pairs: 200
+
+retrain:
+  accuracy_drop_threshold: 0.03   # retrain when a batch is this far below reference accuracy
+  latest_batches: 2
+  older_sample_fraction: 0.30
+  max_pairs: 6000
+
+gate:
+  confidence: 0.90
+  domain_max_drop: 0.02
+  quant_max_drop: 0.01
+  latency_tolerance: 1.05         # "not slower": p50 at most 5% above FP16 (provisional)
