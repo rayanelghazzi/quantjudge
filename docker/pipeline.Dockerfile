@@ -1,6 +1,6 @@
 # Training, merging, quantization and evaluation jobs on the GPU pipeline VM.
 # The CUDA runtime comes with the PyTorch wheels; the VM provides the NVIDIA driver.
-FROM ghcr.io/astral-sh/uv:0.13.10-python3.12-bookworm-slim
+FROM ghcr.io/astral-sh/uv:0.13.10-python3.12-trixie-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*

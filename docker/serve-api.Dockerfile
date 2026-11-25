@@ -1,6 +1,6 @@
 # The FastAPI service and the controller on the serving VM. No GPU code: the chat model and the
 # judge run in separate vLLM containers.
-FROM ghcr.io/astral-sh/uv:0.13.10-python3.12-bookworm-slim
+FROM ghcr.io/astral-sh/uv:0.13.10-python3.12-trixie-slim
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
