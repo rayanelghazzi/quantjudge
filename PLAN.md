@@ -310,7 +310,7 @@ new data batch ──> drift report + accuracy check ──> accuracy OK? ──
 
 | Stage | What happens | Tools |
 | --- | --- | --- |
-| Data | Raw rows become training pairs and drift batches (section 4). | DVC on DagsHub |
+| Data | Raw rows become training pairs and drift batches (section 4). | DVC, stored in a Google Cloud Storage bucket |
 | Train | The judge learns one score per answer with a pairwise loss, so the chosen answer scores above the rejected one. | PyTorch, Transformers, PEFT (LoRA), TRL, MLflow |
 | Quantize | Produce INT8 and INT4 versions of the trained judge. | llm-compressor |
 | Gate | Part 1: the new FP16 judge must beat the deployed one. Part 2: ship the cheapest version that stays close to the new FP16. See "The gate" below. | Our own evaluation code |
@@ -508,6 +508,7 @@ it fast. The sample of older data stops the judge from forgetting domains it alr
 | Judges for the tables | An offline judge trained on the full replay pool; loop judges are only for the demo. | Loop judges train on a few thousand pairs and would understate what the judge can do. |
 | Demo format | One cycle live, the full eight-batch run as a recording. | A full replay takes hours. |
 | Data subset | `preference` only. | The other subsets are for other kinds of training. |
+| Tracking and data storage | MLflow self-hosted on a small always-on GCP VM (`qj-mlflow`), with artifacts in a Cloud Storage bucket. DVC data in the same bucket. Replaces DagsHub. | DagsHub refused the sign-up. Self-hosting needs no extra account; the cost is that teammates need access to the GCP project to browse runs. |
 | Retrain trigger | Accuracy decides: retrain when a new batch is more than 3 points below the deployed judge's reference accuracy (held-out data with its training mix). The drift score warns. | See section 6. The threshold is a starting value, fixed after stage 1. |
 | Retrain data | Latest batches plus a sample of older data, capped, warm-started. | See section 6. |
 | Gate rule | Part 1: the new FP16 judge must beat the deployed judge on the newest batch's 500-pair gate slice, not be worse on the fixed evaluation set (no domain down more than 2 points), and beat the simple baselines. Part 2: ship the cheapest version within 1 point of the new FP16 (2 points per domain) and not slower; it must also pass part 1. Every comparison is a paired test. | Checking against the deployed judge stops a worse retrain from shipping. Per-domain checks stop a model that is fine on average but broken on one domain. See section 5, "The gate". |
@@ -635,5 +636,5 @@ Then:
 | Load generator | A script that replays a batch's prompts to the API as simulated users. |
 | Reference judge | A larger reward model (Skywork-Reward-V2-Llama-3.1-8B) used only to grade best-of-N. |
 | DVC | Version control for data: every batch is a version we can go back to. |
-| MLflow | Where training runs, metrics and model versions are logged (hosted on DagsHub). |
+| MLflow | Where training runs, metrics and model versions are logged. Self-hosted on a small always-on GCP VM. |
 | Evidently | Library that compares data distributions and produces the drift score. |
