@@ -57,6 +57,22 @@ retrain:
   older_sample_fraction: 0.30
   max_pairs: 6000
 
+serve:
+  vllm_image: vllm/vllm-openai:v0.34.0   # fallback v0.33.0 (phase 3, check A)
+  judge_endpoint: classify               # confirmed in phase 3
+  judge_max_model_len: 3072
+  chat_max_model_len: 4096
+
+quantize:
+  calibration_samples: 256
+  calibration_max_length: 2048
+  smoothquant_strength: 0.8
+
+latency:                       # provisional method (IMPLEMENTATION_PLAN.md phase 3, check B)
+  prompts: 150
+  candidates: 8
+  warmup: 20
+
 gate:
   confidence: 0.90
   domain_max_drop: 0.02

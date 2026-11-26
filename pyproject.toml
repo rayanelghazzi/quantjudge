@@ -25,6 +25,7 @@ dependencies = [
 # GPU training, merging and quantization. Installed in the pipeline image.
 train = [
     "accelerate>=1.10",
+    "docker>=7.1",
     "llmcompressor==0.15.0",
     "peft>=0.17",
     "torch>=2.10,<=2.14.1",
@@ -32,6 +33,7 @@ train = [
 ]
 # The API in front of the vLLM servers.
 serve = [
+    "docker>=7.1",
     "fastapi>=0.120",
     "httpx>=0.28",
     "prometheus-client>=0.21",
