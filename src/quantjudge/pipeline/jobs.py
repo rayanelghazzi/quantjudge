@@ -1,0 +1,83 @@
+"""Wire the jobs to the real components: TRL training, llm-compressor, vLLM, MLflow, the bucket.
+
+Run inside the pipeline image on the pipeline VM (`qj job <name>`), with the host's Docker socket,
+`/work` and `/cache` mounted at the same paths (see infra/pipeline_runner.sh).
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+from quantjudge.config import REPO_ROOT, params, settings
+from quantjudge.pipeline.common import JobEnv, vllm_serve_fn
+
+
+@cache
+def _tokenizer(model: str) -> Any:
+    from transformers import AutoTokenizer
+
+    return AutoTokenizer.from_pretrained(model)
+
+
+def real_env() -> JobEnv:
+    from quantjudge.runtime.registry import Registry
+
+    p, s = params(), settings()
+    return JobEnv(
+        work=Path(os.environ.get("QJ_WORK", "/work")),
+        bucket=s.bucket,
+        params=p,
+        registry=Registry(s.mlflow_tracking_uri, s.registered_model),
+        serve=vllm_serve_fn(p, _tokenizer),
+        tokenizer=_tokenizer(p["models"]["judge_base"]),
+    )
+
+
+def pull_data(targets: tuple[str, ...] = ("split", "batches")) -> None:
+    """Fetch the data stages' outputs from the bucket. The image has dvc.yaml, dvc.lock and the
+    DVC config but no git repository, so DVC runs without one."""
+
+    def dvc(*args: str) -> None:
+        subprocess.run(["dvc", *args], cwd=REPO_ROOT, check=True)
+
+    dvc("config", "--local", "core.no_scm", "true")
+    dvc("pull", *targets)
+
+
+def cycle(k: int) -> dict[str, Any]:
+    from quantjudge.pipeline.cycle import run_cycle
+    from quantjudge.quantize.recipes import quantize
+    from quantjudge.train.reward import train
+
+    pull_data()
+    return run_cycle(k, real_env(), train_fn=train, quantize_fn=quantize)
+
+
+def offline() -> dict[str, Any]:
+    from quantjudge.pipeline.offline import run_offline
+    from quantjudge.quantize.recipes import quantize
+    from quantjudge.train.reward import train
+
+    pull_data()
+    return run_offline(real_env(), train_fn=train, quantize_fn=quantize)
+
+
+def feasibility() -> dict[str, Any]:
+    from quantjudge.judge.hf_judge import HFJudge
+    from quantjudge.pipeline.feasibility import run_feasibility
+    from quantjudge.quantize.recipes import quantize
+    from quantjudge.train.reward import train
+
+    pull_data()
+    p = params()
+    return run_feasibility(
+        real_env(),
+        train_fn=train,
+        quantize_fn=quantize,
+        hf_judge_fn=lambda d: HFJudge(d, batch_size=8, max_length=p["data"]["max_length"]),
+        tokenize_fn=lambda judge, texts: judge.tokenize(texts),
+    )

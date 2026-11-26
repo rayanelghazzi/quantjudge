@@ -14,6 +14,77 @@ from quantjudge.config import params, settings
 app = typer.Typer(no_args_is_help=True, help="quantjudge command line.")
 data_app = typer.Typer(no_args_is_help=True, help="Data stages, run by DVC (dvc.yaml).")
 app.add_typer(data_app, name="data")
+job_app = typer.Typer(no_args_is_help=True, help="GPU jobs, run on the pipeline VM.")
+app.add_typer(job_app, name="job")
+model_app = typer.Typer(no_args_is_help=True, help="The model registry: champion and rollback.")
+app.add_typer(model_app, name="model")
+
+
+def _print_summary(report: dict) -> None:
+    keys = ("status", "chosen", "version", "reference_accuracy", "run_id")
+    typer.echo(json.dumps({k: report[k] for k in keys if k in report}, indent=2, default=str))
+
+
+@job_app.command("cycle")
+def job_cycle(batch: Annotated[int, typer.Option(help="The batch that just arrived")]) -> None:
+    """Retrain after a batch, gate the result, deploy it if it passes."""
+    from quantjudge.pipeline import jobs
+
+    _print_summary(jobs.cycle(batch))
+
+
+@job_app.command("offline")
+def job_offline() -> None:
+    """Train the offline judge on the whole replay pool; evaluate for tables 1 and 2."""
+    from quantjudge.pipeline import jobs
+
+    _print_summary(jobs.offline())
+
+
+@job_app.command("feasibility")
+def job_feasibility() -> None:
+    """Phase 3 go/no-go checks A, B and C."""
+    from quantjudge.pipeline import jobs
+
+    report = jobs.feasibility()
+    typer.echo(json.dumps({k: report[k].get("passed") for k in ("A", "C")}, indent=2))
+
+
+@data_app.command("pull")
+def data_pull() -> None:
+    """Fetch the split and batch data from the bucket (works without a git checkout)."""
+    from quantjudge.pipeline import jobs
+
+    jobs.pull_data()
+
+
+def _registry():
+    from quantjudge.runtime.registry import Registry
+
+    s = settings()
+    return Registry(s.mlflow_tracking_uri, s.registered_model)
+
+
+@model_app.command("champion")
+def model_champion() -> None:
+    """Show the deployed judge and the one before it."""
+    reg = _registry()
+    for alias in ("champion", "previous"):
+        v = reg.get(alias)
+        if v is None:
+            typer.echo(f"{alias:9s} none")
+            continue
+        typer.echo(
+            f"{alias:9s} v{v.version} ({v.precision}, batches {v.batches}, "
+            f"reference {v.reference_accuracy})"
+        )
+
+
+@model_app.command("rollback")
+def model_rollback() -> None:
+    """Make the previous judge the champion again; the serving VM swaps within a minute."""
+    v = _registry().rollback()
+    typer.echo(f"champion is now v{v.version} ({v.precision})")
 
 
 @data_app.command("download")

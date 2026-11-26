@@ -18,7 +18,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --no-dev --extra train --extra monitor
 
 COPY src ./src
-COPY params.yaml ./
+# DVC metadata, so jobs can `qj data pull` the data stages' outputs from the bucket.
+COPY params.yaml dvc.yaml dvc.lock ./
+COPY .dvc/config .dvc/config
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --extra train --extra monitor
 

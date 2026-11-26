@@ -70,6 +70,15 @@ class VLLMJudge:
     def score(self, conversation: Sequence[Message], answers: Sequence[str]) -> list[float]:
         return self.score_many([conversation] * len(answers), answers)
 
+    def tokenize(self, texts: Sequence[str]) -> list[list[int]]:
+        """Token IDs vLLM itself produces for each text (phase 3 token check)."""
+        out = []
+        for text in texts:
+            resp = self._client.post("/tokenize", json={"model": self._model, "prompt": text})
+            resp.raise_for_status()
+            out.append(list(resp.json()["tokens"]))
+        return out
+
     def healthy(self) -> bool:
         try:
             return self._client.get("/health").status_code == 200

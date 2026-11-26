@@ -10,3 +10,6 @@ mlruns
 outputs
 reports
 tests
+.dvc/cache
+.dvc/tmp
+.dvc/config.local

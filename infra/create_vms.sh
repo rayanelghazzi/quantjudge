@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Create the two GPU VMs (stopped afterwards) and the permissions they need. Safe to run again.
+# Needs GPU quota: "GPUs (all regions)" and "NVIDIA L4 GPUs" in the region (OWNER_CHECKLIST.md).
+#
+#   ./infra/create_vms.sh               both VMs
+#   ONLY=qj-pipeline ./infra/create_vms.sh
+set -euo pipefail
+
+PROJECT="${PROJECT:-quantjudge}"
+ZONE="${ZONE:-us-central1-a}"
+MACHINE="${MACHINE:-g2-standard-8}"       # 8 vCPU, 32 GB RAM, 1x NVIDIA L4
+IMAGE_FAMILY="${IMAGE_FAMILY:-common-cu129-ubuntu-2204-nvidia-580}"
+DISK_GB="${DISK_GB:-150}"
+ONLY="${ONLY:-}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+gc() { gcloud --project "$PROJECT" --quiet "$@"; }
+sa() { echo "$1@${PROJECT}.iam.gserviceaccount.com"; }
+
+create() {  # name, startup script
+  local name=$1 startup=$2
+  [[ -n "$ONLY" && "$ONLY" != "$name" ]] && return
+  if gc compute instances describe "$name" --zone "$ZONE" >/dev/null 2>&1; then
+    echo "$name exists; updating its startup script"
+    gc compute instances add-metadata "$name" --zone "$ZONE" \
+      --metadata-from-file startup-script="$startup"
+    return
+  fi
+  gc compute instances create "$name" --zone "$ZONE" --machine-type "$MACHINE" \
+    --accelerator type=nvidia-l4,count=1 --maintenance-policy TERMINATE \
+    --image-family "$IMAGE_FAMILY" --image-project deeplearning-platform-release \
+    --boot-disk-size "${DISK_GB}GB" --boot-disk-type pd-balanced \
+    --service-account "$(sa "$name")" --scopes cloud-platform \
+    --metadata install-nvidia-driver=True,enable-oslogin=TRUE \
+    --metadata-from-file startup-script="$startup"
+  # The first boot installs the driver and would run the startup script with no job; stop it.
+  gc compute instances stop "$name" --zone "$ZONE"
+}
+
+create qj-pipeline "$HERE/pipeline_runner.sh"
+create qj-serve "$HERE/serve_startup.sh"
+
+if [[ -z "$ONLY" || "$ONLY" == "qj-pipeline" ]]; then
+  # GitHub Actions starts the pipeline VM and sets its job metadata; nothing else.
+  gc compute instances add-iam-policy-binding qj-pipeline --zone "$ZONE" \
+    --member "serviceAccount:$(sa qj-github)" --role roles/compute.instanceAdmin.v1 >/dev/null
+fi
+gc compute instances list --filter="name~^qj-" --format="table(name,status,machineType.basename())"

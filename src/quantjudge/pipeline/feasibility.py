@@ -74,7 +74,7 @@ def run_feasibility(
     train_fn: Callable[..., TrainResult],
     quantize_fn: Callable[..., Path],
     hf_judge_fn: Callable[[Path], Any],
-    tokenize_fn: Callable[[str, list[str]], list[list[int]]] | None = None,
+    tokenize_fn: Callable[[Any, list[str]], list[list[int]]] | None = None,
     loader=load_batch,
     eval_set: pd.DataFrame | None = None,
 ) -> dict[str, Any]:
@@ -139,7 +139,7 @@ def run_feasibility(
             }
             if precision == "fp16":
                 if tokenize_fn is not None:
-                    served = tokenize_fn(judge.name, texts)
+                    served = tokenize_fn(judge, texts)
                     ours = [env.tokenizer(t, add_special_tokens=False)["input_ids"] for t in texts]
                     check_a["token_match"] = float(
                         np.mean([a == b for a, b in zip(served, ours, strict=True)])

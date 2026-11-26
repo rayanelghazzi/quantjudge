@@ -1,0 +1,71 @@
+name: Retrain
+
+# Started by the controller on the serving VM when a batch fails its accuracy check
+# (repository_dispatch, event type "retrain", payload {"batch": k}), or by hand.
+on:
+  repository_dispatch:
+    types: [retrain]
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: The batch that just arrived (1 trains the first judge)
+        required: true
+        type: number
+
+permissions:
+  contents: read
+  id-token: write
+
+# One retrain at a time; a second request waits instead of fighting over the GPU VM.
+concurrency:
+  group: retrain
+  cancel-in-progress: false
+
+env:
+  WIF_PROVIDER: projects/555719984034/locations/global/workloadIdentityPools/github/providers/github  # pragma: allowlist secret
+  WIF_SERVICE_ACCOUNT: qj-github@quantjudge.iam.gserviceaccount.com
+  BATCH: ${{ github.event.client_payload.batch || inputs.batch }}
+
+jobs:
+  retrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the batch number
+        run: |
+          [[ "$BATCH" =~ ^[1-8]$ ]] || { echo "invalid batch: '$BATCH'"; exit 1; }
+
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+
+      - name: Tests must pass before a model is trained
+        run: |
+          uv sync --frozen --extra serve --extra monitor
+          uv run pytest -q -m "not network and not slow"
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.WIF_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Run the cycle on the pipeline VM and wait for its result
+        run: |
+          infra/run_job.sh cycle --args "--batch $BATCH" --result "cycle-$BATCH" --wait \
+            --timeout 10800
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Retrain after batch $BATCH"
+            echo '```json'
+            gcloud storage cat "gs://quantjudge-555719984034/results/cycle-$BATCH.json" \
+              | python3 -c "import json,sys; r=json.load(sys.stdin); print(json.dumps({k: r.get(k) for k in ('status','chosen','version','reference_accuracy','run_id')}, indent=2))" \
+              || echo '{"status": "no result"}'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
