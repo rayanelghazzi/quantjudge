@@ -1,0 +1,38 @@
+{
+  "unique_pairs": 24232,
+  "conversations": 23473,
+  "duplicates": {
+    "train": {
+      "rows": 38459,
+      "unique_pairs": 24874
+    },
+    "validation": {
+      "rows": 2017,
+      "unique_pairs": 1965
+    },
+    "validation_pairs_in_train": 1170
+  },
+  "pairs_per_domain": {
+    "general": 11588,
+    "stem": 3073,
+    "code": 5531,
+    "multilingual": 4040
+  },
+  "tie_share": {
+    "general": 0.018215707870880286,
+    "stem": 0.018210862619808307,
+    "code": 0.013554485464597824,
+    "multilingual": 0.21232209007603822
+  },
+  "response1_win_share": 0.4986381644106966,
+  "length_baseline_accuracy": 0.5937190491911521,
+  "recommended_max_length": 3072,
+  "kept_at_max_length": {
+    "general": 0.9584052468070418,
+    "stem": 0.9563944028636512,
+    "code": 0.9150244078828421,
+    "multilingual": 0.9252475247524753
+  },
+  "unanimous_share": 1.0,
+  "strength_spread_2_share": 0.11864476724991746
+}

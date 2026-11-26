@@ -51,7 +51,7 @@ best-of-N table. If in-scope work has to go, we cut in this order:
 
 1. The embedding drift check (keep the domain and language mix, lengths and scores).
 2. The learned domain classifier (fall back to language detection plus a simple code detector).
-3. The margin and low-agreement experiments.
+3. The margin experiment.
 4. Best-of-N on fewer prompts and fewer values of N.
 5. The separate pipeline VM (pause the replay and retrain on the serving VM instead).
 
@@ -96,25 +96,39 @@ programming language instead of a spoken one. Monitoring and drift batches both 
 (6%) are ties. Among the rest, response 1 wins about as often as response 2 (roughly 18,100
 each), so there is no strong position bias in the labels.
 
+**What the data analysis found** (full report: [reports/eda.md](reports/eda.md)):
+
+- **Many rows are copies.** 35% of train rows repeat another row exactly, annotations included.
+  After removing copies and ties there are **24,232 unique pairs** in about 23,500
+  conversations: 11,588 general, 5,531 code, 4,040 multilingual, 3,073 STEM.
+- **The official split leaks.** 1,170 validation pairs appear verbatim in train. We therefore
+  ignore HelpSteer3's split and build our own sets (4.3).
+- **Ties are mostly multilingual:** 21% of multilingual rows are ties, about 2% elsewhere.
+- **Every tie is a disagreement, and every non-tie is unanimous on direction.** Annotators
+  only differ on how strong the preference is. There is nothing to gain from dropping
+  "low-agreement" pairs.
+- **"Pick the longer answer" is right 59% of the time** (65% on code), the baseline to beat.
+
 ### 4.2 From a row to a training pair
 
 The judge does not learn from rows directly. Each row goes through these steps:
 
-1. **Drop ties.** A score of 0 has no winner, so it gives the judge nothing to learn. This leaves
-   about 36,300 train pairs.
+1. **Drop ties and copies.** A score of 0 has no winner, so it gives the judge nothing to
+   learn. Exact copies are kept once. This leaves 24,232 pairs.
 2. **The sign picks the winner.** The better response becomes `chosen`, the other `rejected`.
-3. **The conversation becomes the prompt.** `context` is kept as a list of messages, and
-   `chosen` and `rejected` each become a single assistant message. This is TRL's conversational
-   preference format, so the judge's chat template is applied the same way everywhere.
+3. **The conversation becomes the prompt.** `context` is kept as a list of messages; `chosen`
+   and `rejected` are stored as the answer texts. Training and serving both turn a
+   (conversation, answer) into judge input with the one shared formatting function.
 4. **The size becomes an optional margin.** `|overall_preference|` (1 to 3) is stored as
    `margin`. We train without it first and try it as one experiment.
 5. **Add metadata** used for evaluation, batching and monitoring, never as a model input:
    `id`, `domain`, `language`, `language_kind` (natural or programming), number of turns, token
    lengths of the prompt and both responses, and annotator agreement (the share of annotators
    whose score has the same sign as the overall verdict).
-6. **Apply length limits.** Pairs whose prompt plus longest response exceed the maximum input
-   length are dropped. The EDA sets that length, and we record how many pairs it removes per
-   domain so the cut does not silently remove one domain.
+6. **Apply length limits.** Pairs whose longer judge input exceeds **3,072 tokens** are
+   dropped. The EDA chose that length as the smallest that keeps at least 90% of every domain;
+   it removes 4% of general and STEM, 7% of multilingual and 8% of code
+   ([reports/split.json](reports/split.json)).
 
 **Example.** A made-up row, short enough to show in full.
 
@@ -144,15 +158,17 @@ response 2 becomes `rejected`. The written reasoning and feedback are not kept.
 ```json
 {
   "id": "a3f9c2...",
+  "conv_id": "7b1e04...",
   "prompt":   [{"role": "user", "content": "How do I reverse a list in Python without changing the original?"}],
-  "chosen":   [{"role": "assistant", "content": "Use slicing: rev = items[::-1]. It returns a new list and leaves items unchanged."}],
-  "rejected": [{"role": "assistant", "content": "Call items.reverse(). This reverses the list."}],
+  "chosen":   "Use slicing: rev = items[::-1]. It returns a new list and leaves items unchanged.",
+  "rejected": "Call items.reverse(). This reverses the list.",
+  "chosen_position": 1,
   "margin": 2,
   "domain": "code",
   "language": "python",
   "language_kind": "programming",
   "n_turns": 1,
-  "prompt_tokens": 16, "chosen_tokens": 24, "rejected_tokens": 11,
+  "prompt_tokens": 27, "chosen_len": 52, "rejected_len": 39,
   "agreement": 1.0
 }
 ```
@@ -160,22 +176,29 @@ response 2 becomes `rejected`. The written reasoning and feedback are not kept.
 | Field after | Comes from |
 | --- | --- |
 | `id` | Hash of `context`, `response1` and `response2` |
+| `conv_id` | Hash of `context` only; keeps a conversation's pairs together in one set |
 | `prompt` | `context`, unchanged |
 | `chosen`, `rejected` | `response1` and `response2`, ordered by the sign of `overall_preference` |
+| `chosen_position` | Which response won (1 or 2); the "first answer wins" baseline needs it |
 | `margin` | Size of `overall_preference` |
 | `domain`, `language` | Copied |
 | `language_kind` | `programming` for code rows, `natural` otherwise |
-| `n_turns`, `*_tokens` | Counted from the conversation |
+| `n_turns` | Number of user messages |
+| `prompt_tokens`, `chosen_len`, `rejected_len` | Tokens in the prompt alone, and in the full judge input for each answer |
 | `agreement` | Share of `individual_preference` scores with the same sign as the overall score (here all three are negative, so 1.0) |
 
 *What the judge actually reads.* The judge never sees JSON. For each pair it reads two texts,
-the conversation followed by one of the answers, written out with the model's chat template
-(roughly like this for Qwen):
+the conversation followed by one of the answers, written out with Qwen3's chat template (the
+empty thinking block is part of that template):
 
 ```
 <|im_start|>user
 How do I reverse a list in Python without changing the original?<|im_end|>
 <|im_start|>assistant
+<think>
+
+</think>
+
 Use slicing: rev = items[::-1]. It returns a new list and leaves items unchanged.<|im_end|>
 ```
 
@@ -205,10 +228,18 @@ training and serving format conversations differently, the judge silently gets w
 
 | Set | Built from | Used for | Ever trained on? |
 | --- | --- | --- | --- |
-| **Replay pool** | `train` split, minus the final test set | Cut into drift batches (4.4). Every loop judge is trained only on batches it has "received". The offline judge trains on all of it. | Yes |
-| **Fixed evaluation set** | `validation` split, all domains | The gate. The same set for every model version, so gate decisions stay comparable. | Never |
-| **Final test set** | 3,000 pairs set aside from `train`, with the same domain mix as the full dataset | Result tables 1 and 2. Never seen by training or by the gate. | Never |
-| **Best-of-N prompts** | 500 prompts from `validation`, balanced across domains | Table 3. Only the `context` is used; the chat model writes its own candidates. | Never |
+All sets are built from the 24,232 unique pairs after the length cut, ignoring HelpSteer3's
+own split (it leaks, 4.1), and always from whole conversations.
+
+| Set | Size | Used for | Ever trained on? |
+| --- | --- | --- | --- |
+| **Fixed evaluation set** | 2,000 pairs, 500 per domain | The gate. The same set for every model version, so gate decisions stay comparable. | Never |
+| **Final test set** | 2,000 pairs, 500 per domain | Result tables 1 and 2. Never seen by training or by the gate. | Never |
+| **Replay pool** | The other 18,844 pairs | Cut into drift batches (4.4). Every loop judge is trained only on batches it has "received". The offline judge trains on all of it. | Yes |
+| **Best-of-N prompts** | 500 conversations from the fixed evaluation set, 125 per domain, prompts of at most 2,048 tokens | Table 3. Only the conversation is used; the chat model writes its own candidates. | Never |
+
+Both evaluation sets are balanced across domains, so every domain gets 500 pairs and
+per-domain numbers are equally precise (about ±4 points at 95% confidence).
 
 **Why a separate final test set.** The gate picks models on the fixed evaluation set again and
 again. Reporting final numbers on that same set would flatter them, so the tables use pairs the
@@ -226,31 +257,29 @@ gate never saw.
 rows go to the same set and the same batch. Otherwise a judge could be tested on a conversation
 it trained on.
 
-STEM is the smallest domain (245 rows in validation, about 360 in the final test set), so
-per-domain numbers for STEM will have wide error bars. We report them with confidence intervals.
+We report every number with a confidence interval.
 
 ### 4.4 Drift batches
 
 The replay pool is cut into eight batches, sampled without replacement with a fixed seed. Batch 1
-is larger (about 6,000 pairs) because it has to train the first judge from nothing. Batches 2 to
-8 have about 3,000 pairs each and move the mix toward domains the first judge has barely seen. An
-illustrative schedule, to be fixed after the EDA:
+is larger (4,000 pairs) because it has to train the first judge from nothing. Batches 2 to 8 have
+1,800 pairs each and move the mix toward domains the first judge has barely seen:
 
-| Batch | Pairs | general | stem | code | multilingual |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 6,000 | 85% | 15% | 0% | 0% |
-| 2 | 3,000 | 70% | 15% | 15% | 0% |
-| 3 | 3,000 | 60% | 15% | 20% | 5% |
-| 4 | 3,000 | 50% | 10% | 25% | 15% |
-| 5 | 3,000 | 40% | 10% | 30% | 20% |
-| 6 | 3,000 | 30% | 10% | 30% | 30% |
-| 7 | 3,000 | 25% | 10% | 30% | 35% |
-| 8 | 3,000 | 20% | 10% | 30% | 40% |
+| Batch | Pairs | general | stem | code | multilingual | Held out (gate + early stop) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 4,000 | 90% | 10% | 0% | 0% | 1,000 + 200 |
+| 2 | 1,800 | 70% | 15% | 15% | 0% | 500 + 200 |
+| 3 | 1,800 | 60% | 15% | 20% | 5% | 500 + 200 |
+| 4 | 1,800 | 50% | 10% | 25% | 15% | 500 + 200 |
+| 5 | 1,800 | 40% | 10% | 30% | 20% | 500 + 200 |
+| 6 | 1,800 | 30% | 10% | 30% | 30% | 500 + 200 |
+| 7 | 1,800 | 25% | 10% | 30% | 35% | 500 + 200 |
+| 8 | 1,800 | 20% | 10% | 30% | 40% | 500 + 200 |
 
-This uses about 27,000 pairs: 13,950 general, 3,300 STEM, 5,400 code and 4,350 multilingual.
-Together with the 3,000-pair final test set, the pool has enough of every domain, with some room
-left for the length cut. General is the tightest (about 8% spare). Small batches also keep each
-retrain short.
+This uses 16,600 of the 18,844 pairs in the pool. STEM and multilingual are the binding limits:
+only about 90 STEM and 130 multilingual pairs are left unused
+([reports/batches.json](reports/batches.json)). Each batch therefore trains on 2,800 (batch 1)
+or 1,100 (later batches) new pairs.
 
 **Checking that the drift is real.** The whole loop assumes that a judge trained on general and
 STEM is clearly worse on code and multilingual. That may not hold: the base model already knows
@@ -261,24 +290,26 @@ that are almost entirely code or multilingual) before building the loop around i
 
 Each batch is stored as two parts, to match how data arrives in production (section 6):
 
-- **Prompts:** only `id`, `context`, `domain` and `language`. The load generator replays these
-  as user traffic.
-- **Labels:** the full training pairs from 4.2. These "arrive" after the batch's traffic has been
-  served, and are what the accuracy check and retrains use.
+- **Prompts** (`prompts.parquet`): one row per conversation, with its domain and language. The
+  load generator replays these as user traffic.
+- **Labels** (`labels.parquet`): the full pairs from 4.2, each marked `train`, `gate` or
+  `early_stop`. These "arrive" after the batch's traffic has been served, and are what the
+  accuracy check and retrains use.
 
-### 4.5 EDA: what we check before training
+### 4.5 EDA: what we checked, and what it decided
 
-Each check is tied to a decision.
+Full report: [reports/eda.md](reports/eda.md).
 
-| Check | Decides |
-| --- | --- |
-| Ties and the spread of preference strength | Confirms dropping ties; whether the margin experiment is worth running |
-| Whether response 1 or response 2 wins more often | Whether to randomly swap the two responses during training |
-| Rows per domain and per language | The drift batch schedule (4.4) |
-| Number of turns, prompt and response lengths per domain | The maximum input length (4.2, step 6) |
-| Whether the longer response usually wins | A "pick the longer answer" baseline the judge must beat in table 1 |
-| How often annotators disagree on the sign | Whether to drop low-agreement pairs |
-| Whether the same conversation appears in several rows, within or across the two splits | How rows are grouped so no conversation lands in two sets (4.3) |
+| Check | Finding | Decision |
+| --- | --- | --- |
+| Copies and the official split | 35% of train rows are copies; 1,170 validation pairs are in train | Deduplicate; build our own sets (4.3) |
+| Ties and preference strength | 6% ties overall, 21% in multilingual | Drop ties; margin stays an optional experiment |
+| Response 1 vs response 2 | 49.9% vs 50.1% | No swapping needed (the judge scores answers independently) |
+| Pairs per domain and language | STEM and multilingual are scarce | Drift batch sizes (4.4) |
+| Lengths and turns | 3,072 tokens keeps at least 91% of every domain | Maximum input length 3,072 |
+| Does the longer answer win? | 59% of the time (65% for code) | "Pick the longer answer" baseline in table 1 and the gate |
+| Annotator disagreement | Every disagreement is a tie; all non-ties agree on direction | No low-agreement filtering |
+| Conversations with several pairs | 686 conversations | Sets and batches use whole conversations |
 
 ### 4.6 Versioning
 
@@ -513,10 +544,12 @@ it fast. The sample of older data stops the judge from forgetting domains it alr
 | Retrain data | Latest batches plus a sample of older data, capped, warm-started. | See section 6. |
 | Gate rule | Part 1: the new FP16 judge must beat the deployed judge on the newest batch's 500-pair gate slice, not be worse on the fixed evaluation set (no domain down more than 2 points), and beat the simple baselines. Part 2: ship the cheapest version within 1 point of the new FP16 (2 points per domain) and not slower; it must also pass part 1. Every comparison is a paired test. | Checking against the deployed judge stops a worse retrain from shipping. Per-domain checks stop a model that is fine on average but broken on one domain. See section 5, "The gate". |
 | Canary | None. The judge is swapped in one step; the previous version is kept for one-command rollback. | Simpler. The gate's comparison with the deployed judge does most of what a canary would. |
-| Drift batches | Eight batches: about 6,000 pairs for batch 1, about 3,000 for the rest. | Batch 1 must train a judge from nothing. Small later batches mean more steps and shorter retrains. |
+| Drift batches | Eight batches: 4,000 pairs for batch 1, 1,800 for the rest (schedule in 4.4). | Batch 1 must train a judge from nothing. STEM and multilingual pairs limit the rest. |
 | Ties and margins | Drop ties. Train without a margin first; try the score size as a margin as one experiment. | Ties have no winner. The margin is a cheap experiment, not a default. |
-| Low-agreement examples | Keep them by default; drop them only if EDA shows it improves validation accuracy. | Avoid throwing away data without evidence. |
-| Evaluation data | The `validation` split is the fixed evaluation set for the gate. A separate 3,000-pair final test set, taken from `train`, is used for tables 1 and 2. Neither is ever trained on. | Every model version is gated on the same data, and the reported numbers come from data the gate never selected on. |
+| Low-agreement examples | No filtering. | In HelpSteer3 every annotator disagreement is a tie, so after dropping ties all pairs agree on direction (4.1). |
+| Copies and the official split | Keep one copy of each pair; ignore HelpSteer3's train/validation split. | 35% of train rows are copies, and 1,170 validation pairs appear in train (4.1). |
+| Maximum input length | 3,072 tokens. | Smallest length keeping at least 90% of every domain (4.2). |
+| Evaluation data | A fixed evaluation set (2,000 pairs, 500 per domain) for the gate, and a separate final test set (2,000 pairs, 500 per domain) for tables 1 and 2, both carved from the deduplicated data by conversation. Neither is ever trained on. | Every model version is gated on the same data, and the reported numbers come from data the gate never selected on. |
 | Best-of-N evaluation size | 500 validation prompts, balanced across domains, N up to 8. | 4,000 generated answers: small enough to score once with the 8B judge, large enough for per-domain numbers. |
 
 **Still open:**
@@ -599,7 +632,8 @@ Then:
 | INT4 is not faster than FP16 for the judge. Scoring is one forward pass over the whole input, which is limited by compute, and W4A16 mainly saves memory. | Measure in stage 1. If INT4 fails the speed rule, the gate ships INT8, and that is a result worth reporting, not a failure. |
 | "Always pick the longer answer" is nearly as good as the judge | Report it as a baseline in table 1 so the accuracy number is honest. |
 | The length limit removes one domain much more than others (code conversations tend to be long) | Record what the cut removes per domain; raise the limit or truncate old turns instead of dropping. |
-| STEM has few validation rows, so its numbers are noisy | Report confidence intervals; do not let the gate's per-domain rule fail on noise alone. |
+| Per-domain numbers are noisy (500 pairs per domain, about ±4 points) | Report confidence intervals; do not let the gate's per-domain rule fail on noise alone. |
+| STEM and multilingual data run out | The batch schedule already uses almost all of them; a harsher drift schedule in phase 3 must shrink other domains' shares, not add STEM or multilingual pairs. |
 | GCP GPU quota is zero on a new project, and we need two L4s | Request the quota at the very start; it can take days to approve. If only one is granted, pause the replay and retrain on the serving VM. |
 | Cloud credits run out | Keep both VMs off outside tests and the demo; the pipeline VM shuts itself down after each run. |
 | Retrains are too slow for a live demo | Cap retrain data, warm-start, and fall back to Qwen3-0.6B. |
@@ -623,9 +657,9 @@ Then:
 | llm-compressor | The tool that produces our INT8 and INT4 versions. |
 | vLLM | Fast inference server. Generates the N candidates in one batch. |
 | Prefix caching | Reusing the prompt's computation across all N candidates. |
-| Replay pool | The `train` split minus the final test set, cut into eight drift batches. |
-| Fixed evaluation set | The `validation` split. Never trained on; the gate compares every model version on it. |
-| Final test set | 3,000 pairs set aside from `train`. Never seen by training or the gate; used for tables 1 and 2. |
+| Replay pool | The 18,844 pairs left after the two evaluation sets, cut into eight drift batches. |
+| Fixed evaluation set | 2,000 pairs (500 per domain). Never trained on; the gate compares every model version on it. |
+| Final test set | 2,000 pairs (500 per domain). Never seen by training or the gate; used for tables 1 and 2. |
 | Gate slice | 500 pairs held out of each batch (1,000 for batch 1). Used by the gate and for reference accuracy. |
 | Offline judge, loop judge | The judge trained once on the full replay pool (for the tables), and the judges the live loop retrains batch by batch (for the demo). |
 | Accuracy check | How often the deployed judge agrees with the human labels on a new batch. Decides retraining. |

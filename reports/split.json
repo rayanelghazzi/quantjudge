@@ -1,0 +1,49 @@
+{
+  "max_length": 3072,
+  "length_cut": {
+    "general": {
+      "before": 11588,
+      "after": 11106,
+      "dropped_share": 0.041594753192958245
+    },
+    "stem": {
+      "before": 3073,
+      "after": 2939,
+      "dropped_share": 0.04360559713634882
+    },
+    "code": {
+      "before": 5531,
+      "after": 5061,
+      "dropped_share": 0.08497559211715788
+    },
+    "multilingual": {
+      "before": 4040,
+      "after": 3738,
+      "dropped_share": 0.07475247524752471
+    }
+  },
+  "eval_set": {
+    "general": 500,
+    "stem": 500,
+    "code": 500,
+    "multilingual": 500
+  },
+  "final_test": {
+    "general": 499,
+    "stem": 501,
+    "code": 500,
+    "multilingual": 500
+  },
+  "replay_pool": {
+    "general": 10107,
+    "stem": 1938,
+    "code": 4061,
+    "multilingual": 2738
+  },
+  "bestofn_prompts": {
+    "general": 125,
+    "stem": 125,
+    "code": 125,
+    "multilingual": 125
+  }
+}

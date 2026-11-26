@@ -1,0 +1,122 @@
+{
+  "batches": {
+    "b1": {
+      "pairs": 4000,
+      "by_domain": {
+        "general": 3598,
+        "stem": 402,
+        "code": 0,
+        "multilingual": 0
+      },
+      "by_role": {
+        "early_stop": 200,
+        "gate": 1000,
+        "train": 2800
+      }
+    },
+    "b2": {
+      "pairs": 1801,
+      "by_domain": {
+        "general": 1259,
+        "stem": 272,
+        "code": 270,
+        "multilingual": 0
+      },
+      "by_role": {
+        "early_stop": 201,
+        "gate": 500,
+        "train": 1100
+      }
+    },
+    "b3": {
+      "pairs": 1800,
+      "by_domain": {
+        "general": 1079,
+        "stem": 271,
+        "code": 360,
+        "multilingual": 90
+      },
+      "by_role": {
+        "early_stop": 200,
+        "gate": 500,
+        "train": 1100
+      }
+    },
+    "b4": {
+      "pairs": 1800,
+      "by_domain": {
+        "general": 900,
+        "stem": 180,
+        "code": 450,
+        "multilingual": 270
+      },
+      "by_role": {
+        "early_stop": 200,
+        "gate": 500,
+        "train": 1100
+      }
+    },
+    "b5": {
+      "pairs": 1800,
+      "by_domain": {
+        "general": 719,
+        "stem": 181,
+        "code": 540,
+        "multilingual": 360
+      },
+      "by_role": {
+        "early_stop": 200,
+        "gate": 500,
+        "train": 1100
+      }
+    },
+    "b6": {
+      "pairs": 1800,
+      "by_domain": {
+        "general": 540,
+        "stem": 180,
+        "code": 540,
+        "multilingual": 540
+      },
+      "by_role": {
+        "early_stop": 200,
+        "gate": 500,
+        "train": 1100
+      }
+    },
+    "b7": {
+      "pairs": 1800,
+      "by_domain": {
+        "general": 450,
+        "stem": 180,
+        "code": 540,
+        "multilingual": 630
+      },
+      "by_role": {
+        "early_stop": 200,
+        "gate": 500,
+        "train": 1100
+      }
+    },
+    "b8": {
+      "pairs": 1801,
+      "by_domain": {
+        "general": 361,
+        "stem": 180,
+        "code": 540,
+        "multilingual": 720
+      },
+      "by_role": {
+        "early_stop": 200,
+        "gate": 500,
+        "train": 1101
+      }
+    }
+  },
+  "unused_in_pool": {
+    "general": 1201,
+    "stem": 92,
+    "code": 821,
+    "multilingual": 128
+  }
+}

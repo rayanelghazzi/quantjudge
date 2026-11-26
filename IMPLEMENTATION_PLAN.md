@@ -153,6 +153,7 @@ quantjudge/
 Checked on 2026-11-25:
 
 - HelpSteer3 `preference`: 38,459 train and 2,017 validation rows; field layout as in PLAN.md 4.1.
+  After removing copies and ties: 24,232 unique pairs (phase 2, reports/eda.md).
 - No model we need is gated on Hugging Face: Qwen3-1.7B, Qwen2.5-1.5B-Instruct,
   Skywork-Reward-V2-Llama-3.1-8B (Llama 3.1 license), Skywork-Reward-V2-Qwen3-1.7B,
   multilingual-e5-small. A Hugging Face token is optional.
@@ -245,10 +246,10 @@ All CPU work, run on the Mac, versioned with DVC to the Cloud Storage bucket. St
 | --- | --- | --- |
 | `download` | `data/raw/` | HelpSteer3 `preference`, pinned to the Hugging Face commit hash recorded in `params.yaml`. |
 | `transform` | `data/pairs.parquet` | PLAN.md 4.2: create `id` (hash of context and both responses), `conv_id` (hash of context only), drop ties, chosen and rejected, margin, metadata, token lengths with the Qwen3 tokenizer. Also keep `chosen_position` (1 or 2), because the "first answer wins" baseline needs the original order. No length cut yet. |
-| `eda` | `reports/eda.md`, figures | The seven checks in PLAN.md 4.5, including duplicate conversations within and across splits. Writes the recommended `max_length` and drop counts per domain. |
-| `split` | `data/splits/` | Apply `max_length`. Fixed evaluation set = validation. Final test set = 3,000 train pairs with the overall domain mix. Best-of-N prompts = 500 validation conversations, 125 per domain. Grouped by `conv_id` so a conversation never crosses sets. |
-| `batches` | `data/batches/b{1..8}/` | Schedule from `params.yaml`; each batch has `prompts.parquet`, `labels.parquet`, `gate_slice.parquet` (1,000 pairs for batch 1, 500 otherwise), `early_stop.parquet` (200 pairs). Grouped by `conv_id`. |
-| `domain_clf` | `models/domain_clf/` | multilingual-e5-small embeddings of the last user message plus logistic regression, trained on replay-pool prompts, scored on validation. |
+| `eda` | `reports/eda.md`, `reports/eda.json`, figures | The checks in PLAN.md 4.5, including copies and leaks across HelpSteer3's splits. Writes the recommended `max_length`. |
+| `split` | `data/splits/`, `reports/split.json` | Apply `max_length`, then carve from the deduplicated pairs (ignoring HelpSteer3's split, which leaks): fixed evaluation set and final test set, 500 pairs per domain each; best-of-N prompts = 500 of the evaluation set's conversations, 125 per domain; replay pool = the rest. Grouped by `conv_id` so a conversation never crosses sets. |
+| `batches` | `data/batches/b{1..8}/`, `reports/batches.json` | Schedule from `params.yaml`; each batch has `prompts.parquet` (one row per conversation) and `labels.parquet` (every pair, with `role` = `gate` (1,000 pairs for batch 1, 500 otherwise), `early_stop` (200) or `train`). Grouped by `conv_id`. |
+| `domain_clf` | `models/domain_clf/`, `reports/domain_clf.json` | fastText `lid.176` decides English vs not (not English = multilingual); for English prompts, multilingual-e5-small embeddings of the user turns plus logistic regression choose general, stem or code. Trained on replay-pool conversations, scored on the fixed evaluation set. |
 
 Tests: no `conv_id` in two sets; batch sizes and domain shares within 1 point of the schedule;
 ties absent; chosen/rejected follow the sign; transform of the example row in PLAN.md 4.2
@@ -259,7 +260,10 @@ produces exactly the documented output.
 - `dvc repro` runs clean from an empty cache, and `dvc push` succeeded.
 - `reports/eda.md` is committed and the chosen `max_length` and batch schedule are copied into
   PLAN.md.
-- The domain classifier's validation accuracy is in the EDA report.
+- The domain classifier's accuracy on the fixed evaluation set is in `reports/domain_clf.json`.
+
+**Result (2026-11-25):** done. 24,232 unique pairs; max length 3,072; batches as in PLAN.md 4.4;
+classifier 86% accurate overall, 97% of multilingual prompts detected. Data is 394 MB in the bucket.
 
 ### Phase 3: feasibility checks (go / no-go)
 
@@ -346,7 +350,7 @@ all of the above logged.
 
 ### Phase 5: offline judge and tables 1 and 2
 
-1. Train the offline judge on the whole replay pool (about 24,000 pairs after held-out slices),
+1. Train the offline judge on the whole replay pool (18,844 pairs),
    same settings, on `qj-pipeline`. Expected 3 to 4 GPU hours.
 2. Quantize it to INT8 and INT4.
 3. Table 1 (final test set): accuracy overall and per domain with confidence intervals for the

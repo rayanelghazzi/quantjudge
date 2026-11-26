@@ -11,18 +11,21 @@ models:
 data:
   dataset: nvidia/HelpSteer3
   subset: preference
-  revision: null          # pinned to a commit hash in phase 2
-  max_length: 2048        # provisional; set by the EDA in phase 2
-  final_test_pairs: 3000
-  bestofn_prompts_per_domain: 125
+  revision: f6d145777bcbde96137596340fab89793acd1031  # HF commit, 2025-11-16
+  max_length: 3072        # set by the EDA: smallest length keeping >=90% of every domain
+  eval_pairs_per_domain: 500        # fixed evaluation set (the gate), balanced
+  final_test_pairs_per_domain: 500  # final test set (tables 1 and 2), balanced
+  bestofn_prompts_per_domain: 125   # taken from the fixed evaluation set's conversations
+  bestofn_max_prompt_tokens: 2048   # leaves room for the chat model's answer
   seed: 2701
 
 batches:
-  # Pairs per batch and domain shares (general, stem, code, multilingual). Provisional; set by
-  # the EDA in phase 2 and possibly the drift check in phase 3.
-  sizes: [6000, 3000, 3000, 3000, 3000, 3000, 3000, 3000]
+  # Pairs per batch and domain shares (general, stem, code, multilingual). Sized from the EDA:
+  # after deduplication and the length cut, STEM and multilingual are the binding limits.
+  # May still change after the drift check in phase 3.
+  sizes: [4000, 1800, 1800, 1800, 1800, 1800, 1800, 1800]
   mix:
-    - [0.85, 0.15, 0.00, 0.00]
+    - [0.90, 0.10, 0.00, 0.00]
     - [0.70, 0.15, 0.15, 0.00]
     - [0.60, 0.15, 0.20, 0.05]
     - [0.50, 0.10, 0.25, 0.15]

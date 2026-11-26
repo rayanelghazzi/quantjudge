@@ -1,0 +1,68 @@
+{
+  "test_conversations": 1943,
+  "accuracy": 0.8641276376737005,
+  "multilingual_detection": {
+    "recall": 0.9707724425887265,
+    "false_positive_rate": 0.015710382513661202
+  },
+  "per_domain": {
+    "general": {
+      "precision": 0.818,
+      "recall": 0.8329938900203666,
+      "f1-score": 0.8254288597376388,
+      "support": 491.0
+    },
+    "stem": {
+      "precision": 0.783157894736842,
+      "recall": 0.7454909819639278,
+      "f1-score": 0.7638603696098563,
+      "support": 499.0
+    },
+    "code": {
+      "precision": 0.9020833333333333,
+      "recall": 0.9135021097046413,
+      "f1-score": 0.9077568134171907,
+      "support": 474.0
+    },
+    "multilingual": {
+      "precision": 0.9528688524590164,
+      "recall": 0.9707724425887265,
+      "f1-score": 0.9617373319544984,
+      "support": 479.0
+    }
+  },
+  "confusion": {
+    "labels": [
+      "general",
+      "stem",
+      "code",
+      "multilingual"
+    ],
+    "matrix": [
+      [
+        409,
+        66,
+        6,
+        10
+      ],
+      [
+        77,
+        372,
+        40,
+        10
+      ],
+      [
+        6,
+        32,
+        433,
+        3
+      ],
+      [
+        8,
+        5,
+        1,
+        465
+      ]
+    ]
+  }
+}

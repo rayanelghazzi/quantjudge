@@ -1,0 +1,88 @@
+# Data pipeline (IMPLEMENTATION_PLAN.md phase 2). Run with `uv run dvc repro`, after
+# `uv sync --extra data --extra classify --extra serve --extra monitor`.
+# Data and models are cached in the bucket; reports are committed to git.
+
+stages:
+  download:
+    cmd: uv run --no-sync qj data download
+    params:
+      - data.dataset
+      - data.subset
+      - data.revision
+    outs:
+      - data/raw
+
+  transform:
+    cmd: uv run --no-sync qj data transform
+    deps:
+      - data/raw
+      - src/quantjudge/data/transform.py
+      - src/quantjudge/formatting.py
+    params:
+      - models.judge_base
+    outs:
+      - data/pairs.parquet
+
+  eda:
+    cmd: uv run --no-sync qj data eda
+    deps:
+      - data/raw
+      - data/pairs.parquet
+      - src/quantjudge/data/eda.py
+    outs:
+      - reports/eda.md:
+          cache: false
+      - reports/figures/eda_length.png:
+          cache: false
+      - reports/figures/eda_strength.png:
+          cache: false
+    metrics:
+      - reports/eda.json:
+          cache: false
+
+  split:
+    cmd: uv run --no-sync qj data split
+    deps:
+      - data/pairs.parquet
+      - src/quantjudge/data/split.py
+      - src/quantjudge/data/sampling.py
+    params:
+      - data.max_length
+      - data.eval_pairs_per_domain
+      - data.final_test_pairs_per_domain
+      - data.bestofn_prompts_per_domain
+      - data.bestofn_max_prompt_tokens
+      - data.seed
+    outs:
+      - data/splits
+    metrics:
+      - reports/split.json:
+          cache: false
+
+  batches:
+    cmd: uv run --no-sync qj data batches
+    deps:
+      - data/splits/replay_pool.parquet
+      - src/quantjudge/data/batches.py
+      - src/quantjudge/data/sampling.py
+    params:
+      - batches
+      - data.seed
+    outs:
+      - data/batches
+    metrics:
+      - reports/batches.json:
+          cache: false
+
+  domain_clf:
+    cmd: uv run --no-sync qj data domain-clf
+    deps:
+      - data/splits/replay_pool.parquet
+      - data/splits/eval.parquet
+      - src/quantjudge/classify.py
+      - src/quantjudge/data/domain_clf.py
+    outs:
+      - models/domain_clf
+    metrics:
+      - reports/domain_clf.json:
+          cache: false

@@ -1,0 +1,5 @@
+[core]
+    remote = gcs
+    autostage = true
+['remote "gcs"']
+    url = gs://quantjudge-555719984034/dvc

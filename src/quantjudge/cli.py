@@ -12,6 +12,56 @@ from quantjudge import __version__
 from quantjudge.config import params, settings
 
 app = typer.Typer(no_args_is_help=True, help="quantjudge command line.")
+data_app = typer.Typer(no_args_is_help=True, help="Data stages, run by DVC (dvc.yaml).")
+app.add_typer(data_app, name="data")
+
+
+@data_app.command("download")
+def data_download() -> None:
+    """Download HelpSteer3 `preference` at the pinned revision."""
+    from quantjudge.data import download
+
+    download.run()
+
+
+@data_app.command("transform")
+def data_transform() -> None:
+    """Rows to deduplicated preference pairs with metadata and token lengths."""
+    from quantjudge.data import transform
+
+    transform.run()
+
+
+@data_app.command("eda")
+def data_eda() -> None:
+    """Data checks; writes reports/eda.md."""
+    from quantjudge.data import eda
+
+    eda.run()
+
+
+@data_app.command("split")
+def data_split() -> None:
+    """Length cut, evaluation set, final test set, best-of-N prompts, replay pool."""
+    from quantjudge.data import split
+
+    split.run()
+
+
+@data_app.command("batches")
+def data_batches() -> None:
+    """Cut the replay pool into the drift batches."""
+    from quantjudge.data import batches
+
+    batches.run()
+
+
+@data_app.command("domain-clf")
+def data_domain_clf() -> None:
+    """Train and evaluate the prompt language and domain classifier."""
+    from quantjudge.data import domain_clf
+
+    domain_clf.run()
 
 
 @app.command()
