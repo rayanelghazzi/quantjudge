@@ -142,9 +142,11 @@ quantjudge/
   - `dev` (pytest, ruff, detect-secrets, pre-commit)
 - vLLM is never installed with pip in our images. We use the official `vllm/vllm-openai` image,
   pinned to one version, for every vLLM process (chat, judge, evaluation).
-- Pin exact versions in `uv.lock` and in the Dockerfiles. Versions current on 2026-11-25:
-  trl 1.19, transformers 5.24, vllm 0.34, llmcompressor 0.15, evidently 0.7.23, mlflow 3.18,
-  dvc 3.67. Re-check compatibility in phase 3 and pin what works.
+- Pin exact versions in `uv.lock` and in the Dockerfiles. Pinned in phase 1: torch 2.14.1,
+  transformers 5.21.0, trl 1.19.0, peft 0.22.0, llmcompressor 0.15.0 (the newest stable release;
+  it caps transformers at 5.21 and torch at 2.14.1), evidently 0.7.23, mlflow-skinny 3.18.0,
+  dvc 3.67.1. vLLM runs from its own image (version picked in phase 3), so its dependencies do
+  not need to match ours.
 
 ## 2. Facts already checked, and facts still to verify
 
@@ -242,7 +244,7 @@ All CPU work, run on the Mac, versioned with DVC to the Cloud Storage bucket. St
 | Stage | Output | Details |
 | --- | --- | --- |
 | `download` | `data/raw/` | HelpSteer3 `preference`, pinned to the Hugging Face commit hash recorded in `params.yaml`. |
-| `transform` | `data/pairs.parquet` | PLAN.md 4.2: create `id` (hash of context and both responses), `conv_id` (hash of context only), drop ties, chosen and rejected, margin, metadata, token lengths with the Qwen3 tokenizer. No length cut yet. |
+| `transform` | `data/pairs.parquet` | PLAN.md 4.2: create `id` (hash of context and both responses), `conv_id` (hash of context only), drop ties, chosen and rejected, margin, metadata, token lengths with the Qwen3 tokenizer. Also keep `chosen_position` (1 or 2), because the "first answer wins" baseline needs the original order. No length cut yet. |
 | `eda` | `reports/eda.md`, figures | The seven checks in PLAN.md 4.5, including duplicate conversations within and across splits. Writes the recommended `max_length` and drop counts per domain. |
 | `split` | `data/splits/` | Apply `max_length`. Fixed evaluation set = validation. Final test set = 3,000 train pairs with the overall domain mix. Best-of-N prompts = 500 validation conversations, 125 per domain. Grouped by `conv_id` so a conversation never crosses sets. |
 | `batches` | `data/batches/b{1..8}/` | Schedule from `params.yaml`; each batch has `prompts.parquet`, `labels.parquet`, `gate_slice.parquet` (1,000 pairs for batch 1, 500 otherwise), `early_stop.parquet` (200 pairs). Grouped by `conv_id`. |
