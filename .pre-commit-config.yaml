@@ -15,7 +15,9 @@ repos:
     rev: v5.0.0
     hooks:
       - id: end-of-file-fixer
+        exclude: ^dvc\.lock$
       - id: trailing-whitespace
+        exclude: ^dvc\.lock$
       - id: check-yaml
       - id: check-added-large-files
         args: [--maxkb=1000]

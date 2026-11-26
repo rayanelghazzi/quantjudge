@@ -1,7 +1,7 @@
 schema: '2.0'
 stages:
   download:
-    cmd: uv run --no-sync qj data download
+    cmd: PYTHONPATH=src uv run --no-sync python -m quantjudge.cli data download
     params:
       params.yaml:
         data.dataset: nvidia/HelpSteer3
@@ -14,7 +14,7 @@ stages:
       size: 193931044
       nfiles: 2
   transform:
-    cmd: uv run --no-sync qj data transform
+    cmd: PYTHONPATH=src uv run --no-sync python -m quantjudge.cli data transform
     deps:
     - path: data/raw
       hash: md5
@@ -27,23 +27,23 @@ stages:
       size: 5591
     - path: src/quantjudge/formatting.py
       hash: md5
-      md5: 44cb46189adc736598e611fd478db8dc
-      size: 1997
+      md5: 6503cdb98ba6e847cf09f9949a217885
+      size: 2095
     params:
       params.yaml:
         models.judge_base: Qwen/Qwen3-1.7B
     outs:
     - path: data/pairs.parquet
       hash: md5
-      md5: 24e7bd72bdfacbbccfce8baee47d3bdd
-      size: 80132518
+      md5: 852a650d17631cc51c21616f8c02f636
+      size: 80132590
   eda:
-    cmd: uv run --no-sync qj data eda
+    cmd: PYTHONPATH=src uv run --no-sync python -m quantjudge.cli data eda
     deps:
     - path: data/pairs.parquet
       hash: md5
-      md5: 24e7bd72bdfacbbccfce8baee47d3bdd
-      size: 80132518
+      md5: 852a650d17631cc51c21616f8c02f636
+      size: 80132590
     - path: data/raw
       hash: md5
       md5: f38b06db8392ab10ff97fed45ec642cc.dir
@@ -71,12 +71,12 @@ stages:
       md5: 005fd22688d95e611787dfd6a3d55c82
       size: 22052
   split:
-    cmd: uv run --no-sync qj data split
+    cmd: PYTHONPATH=src uv run --no-sync python -m quantjudge.cli data split
     deps:
     - path: data/pairs.parquet
       hash: md5
-      md5: 24e7bd72bdfacbbccfce8baee47d3bdd
-      size: 80132518
+      md5: 852a650d17631cc51c21616f8c02f636
+      size: 80132590
     - path: src/quantjudge/data/sampling.py
       hash: md5
       md5: e37386d71feb7f246c1d5e85342b23cc
@@ -96,20 +96,20 @@ stages:
     outs:
     - path: data/splits
       hash: md5
-      md5: 5c49180a41cc2d00b42b328ffc3f13a4.dir
-      size: 69606719
+      md5: 9ad2f737fa391ef49171c06e65511426.dir
+      size: 69607003
       nfiles: 4
     - path: reports/split.json
       hash: md5
       md5: 2b1765486303ee5ed23945a926bcbe60
       size: 902
   batches:
-    cmd: uv run --no-sync qj data batches
+    cmd: PYTHONPATH=src uv run --no-sync python -m quantjudge.cli data batches
     deps:
     - path: data/splits/replay_pool.parquet
       hash: md5
-      md5: 578a32bb411403263cd6167e4aab3084
-      size: 57560945
+      md5: f35c6791e8020aa0a8d394041450591a
+      size: 57561033
     - path: src/quantjudge/data/batches.py
       hash: md5
       md5: 1c3a971ff66b47679896a6ac085a5c6d
@@ -170,24 +170,25 @@ stages:
     outs:
     - path: data/batches
       hash: md5
-      md5: 5a36249bd936dc6e0e6593c8cdb648d5.dir
-      size: 68858189
+      md5: b1d244fa13d49657a42f8e9839681be9.dir
+      size: 68823472
       nfiles: 16
     - path: reports/batches.json
       hash: md5
       md5: a6ab63fea7951122fb0031fdcfb7c1bb
       size: 2212
   domain_clf:
-    cmd: uv run --no-sync qj data domain-clf
+    cmd: PYTHONPATH=src uv run --no-sync python -m quantjudge.cli data
+      domain-clf
     deps:
     - path: data/splits/eval.parquet
       hash: md5
-      md5: b97845a5d4cf510dda4040f17cf9fabe
-      size: 5709083
+      md5: e12905fb1ae1bfaf15e9d682dec10751
+      size: 5709171
     - path: data/splits/replay_pool.parquet
       hash: md5
-      md5: 578a32bb411403263cd6167e4aab3084
-      size: 57560945
+      md5: f35c6791e8020aa0a8d394041450591a
+      size: 57561033
     - path: src/quantjudge/classify.py
       hash: md5
       md5: 5a8408e2b80dc6951ec0360c71be12ad
