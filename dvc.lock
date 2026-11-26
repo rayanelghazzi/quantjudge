@@ -178,7 +178,7 @@ stages:
       md5: a6ab63fea7951122fb0031fdcfb7c1bb
       size: 2212
   domain_clf:
-    cmd: PYTHONPATH=src uv run --no-sync python -m quantjudge.cli data
+    cmd: PYTHONPATH=src uv run --no-sync python -m quantjudge.cli data 
       domain-clf
     deps:
     - path: data/splits/eval.parquet
@@ -191,8 +191,8 @@ stages:
       size: 57561033
     - path: src/quantjudge/classify.py
       hash: md5
-      md5: 5a8408e2b80dc6951ec0360c71be12ad
-      size: 3182
+      md5: 4e3996c30080cd1f1c1692e9e9c20251
+      size: 3414
     - path: src/quantjudge/data/domain_clf.py
       hash: md5
       md5: 0bae790b62d89e3673fa5813e3a98de6

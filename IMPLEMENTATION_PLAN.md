@@ -505,6 +505,27 @@ start in a known time.
 **Done when** a teammate could follow the README to reproduce the tables, and nothing on GCP is
 running.
 
+## 3a. Status (2026-11-25)
+
+| Phase | State |
+| --- | --- |
+| 0 | Done except the two GPU VMs, which wait for GPU quota (`infra/create_vms.sh` is ready). |
+| 1, 2 | Done. |
+| 4 | Code done and tested on CPU: training (tiny Qwen3 end to end, warm start, merge), gate, scoring, judges. TRL's training tokens match plain tokenization of `render()` on real pairs. |
+| 5, 7 | Code done and tested with stand-ins: offline job, retrain cycle, registry, VM runner, retrain workflow. Quantization recipes verified on a tiny model (W8A8 and W4A16). |
+| 6 | Code done and tested: API, request log, metrics, compose stack, Grafana dashboards, judge swap. |
+| 8 | Code done and tested in a simulated world: drift report, accuracy check, load generator, controller loop and its resume. |
+| 3, 9, 10, 11 | Need the GPU. Phase 3 runs first: `infra/run_job.sh feasibility --wait`. |
+
+Changes made while building:
+- Gate: "not worse than deployed" tolerates a confirmed drop of up to 0.5 points
+  (`params.yaml` `gate.overall_max_drop`), like the per-domain rule.
+- vLLM never shares an image with our code (different PyTorch); jobs and the controller start
+  it as a sibling container through the Docker socket.
+- Job results are JSON files in the bucket (`results/<job>.json`), read by GitHub Actions and the
+  controller; the controller watches the MLflow `champion` alias to know when to swap.
+- The serving image installs CPU-only PyTorch for the prompt classifier.
+
 ## 4. Order and dependencies
 
 ```

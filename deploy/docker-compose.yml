@@ -1,0 +1,116 @@
+# The serving VM (qj-serve). Started by infra/serve_startup.sh with VLLM_IMAGE and SERVE_IMAGE set.
+# Everything uses the host network and listens on 127.0.0.1; reach it through an IAP tunnel.
+#
+#   chat         vLLM, Qwen2.5-1.5B-Instruct            :8000
+#   judge        vLLM, started by the controller        :8101 / :8102 (blue / green)
+#   api          best-of-N API                          :8080
+#   controller   replay loop (profile "replay")         :9101 metrics
+#   prometheus                                          :9090
+#   grafana                                             :3000
+#   gpu-exporter                                        :9835
+name: quantjudge
+
+x-cache: &hf
+  HF_HOME: /cache/huggingface
+
+services:
+  chat:
+    image: ${VLLM_IMAGE:?set VLLM_IMAGE}
+    network_mode: host
+    ipc: host
+    command:
+      - --model=Qwen/Qwen2.5-1.5B-Instruct
+      - --served-model-name=chat
+      - --host=127.0.0.1
+      - --port=8000
+      - --max-model-len=4096
+      - --gpu-memory-utilization=0.40
+      - --enable-prefix-caching
+    environment: *hf
+    volumes:
+      - /cache:/cache
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+    restart: unless-stopped
+
+  api:
+    image: ${SERVE_IMAGE:?set SERVE_IMAGE}
+    network_mode: host
+    entrypoint: ["sh", "-c"]
+    command:
+      - qj data pull --target domain_clf && exec qj serve api --host 127.0.0.1 --port 8080
+    environment:
+      <<: *hf
+      CHAT_URL: http://127.0.0.1:8000
+      CHAT_MODEL: chat
+      CLASSIFIER_DIR: /app/models/domain_clf
+      REQUEST_LOG_DIR: /logs/requests
+    volumes:
+      - /logs:/logs
+      - /cache:/cache
+    restart: unless-stopped
+
+  controller:
+    image: ${SERVE_IMAGE:?set SERVE_IMAGE}
+    profiles: [replay]
+    network_mode: host
+    entrypoint: ["sh", "-c"]
+    command:
+      - qj data pull --target split --target batches && exec qj serve controller --state /work/controller-state.json
+    environment:
+      <<: *hf
+      MLFLOW_TRACKING_URI: http://qj-mlflow:5000
+      API_URL: http://127.0.0.1:8080
+      MODELS_DIR: /work/models
+      REQUEST_LOG_DIR: /logs/requests
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /work:/work
+      - /logs:/logs
+      - /cache:/cache
+    restart: on-failure
+
+  prometheus:
+    image: prom/prometheus:v3.15.1
+    network_mode: host
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+      - --web.listen-address=127.0.0.1:9090
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.2.7
+    network_mode: host
+    environment:
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/loop.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    restart: unless-stopped
+
+  gpu-exporter:
+    image: utkuozdemir/nvidia_gpu_exporter:1.19.0
+    network_mode: host
+    command: ["--web.listen-address=127.0.0.1:9835"]
+    devices:
+      - /dev/nvidiactl:/dev/nvidiactl
+      - /dev/nvidia0:/dev/nvidia0
+    volumes:
+      - /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1:/usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1:ro
+      - /usr/bin/nvidia-smi:/usr/bin/nvidia-smi:ro
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+  grafana-data:

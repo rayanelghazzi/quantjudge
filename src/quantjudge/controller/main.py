@@ -1,0 +1,148 @@
+"""Wire the controller to the real world (`qj serve controller`), as run on the serving VM.
+
+Exports Prometheus gauges on :9101 for the "Loop" dashboard and logs one MLflow run per batch
+(experiment "monitoring") with the drift report and accuracy check.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+from prometheus_client import Counter, Gauge, start_http_server
+
+from quantjudge.config import params, settings
+from quantjudge.controller.loop import Controller, ControllerConfig, ControllerDeps
+
+BATCH = Gauge("qj_loop_batch", "Batch the controller is on")
+ACCURACY = Gauge("qj_loop_batch_accuracy", "Serving judge's accuracy on a batch", ["batch"])
+REFERENCE = Gauge("qj_loop_reference_accuracy", "Reference accuracy of the serving judge")
+THRESHOLD = Gauge("qj_loop_retrain_below", "Accuracy below which a retrain starts")
+DRIFT_SHARE = Gauge("qj_loop_drift_share", "Share of drifted features", ["batch"])
+EMB_AUC = Gauge("qj_loop_embedding_auc", "Embedding drift AUC (0.5 = no drift)", ["batch"])
+DOMAIN_SHARE = Gauge(
+    "qj_loop_domain_share", "Predicted domain share of traffic", ["batch", "domain"]
+)
+CHAMPION = Gauge("qj_loop_champion_version", "Judge version being served")
+RETRAINS = Counter("qj_loop_retrains", "Retrains by outcome", ["status"])
+EVENTS = Counter("qj_loop_events", "Controller events", ["type"])
+
+
+def on_event(event: dict[str, Any]) -> None:
+    kind = event["type"]
+    EVENTS.labels(type=kind).inc()
+    batch = str(event.get("batch", ""))
+    if kind == "traffic":
+        BATCH.set(event["batch"])
+    elif kind == "accuracy":
+        ACCURACY.labels(batch=batch).set(event["accuracy"])
+        REFERENCE.set(event["reference"])
+        THRESHOLD.set(
+            event["reference"]
+            - event.get("threshold", params()["retrain"]["accuracy_drop_threshold"])
+        )
+    elif kind == "drift":
+        DRIFT_SHARE.labels(batch=batch).set(event["drift_share"])
+        if event.get("embedding_auc") is not None:
+            EMB_AUC.labels(batch=batch).set(event["embedding_auc"])
+    elif kind == "deployed":
+        CHAMPION.set(event["version"])
+    elif kind == "retrain_finished":
+        RETRAINS.labels(status=str(event.get("status"))).inc()
+    print(json.dumps(event, default=str), flush=True)
+
+
+def log_batch(k: int, report: dict[str, Any]) -> None:
+    import mlflow
+
+    for domain, share in report["drift"]["domain_mix"]["current"].items():
+        DOMAIN_SHARE.labels(batch=str(k), domain=domain).set(share)
+    mlflow.set_experiment("monitoring")
+    with mlflow.start_run(run_name=f"batch-{k}"):
+        acc, drift = report["accuracy"], report["drift"]
+        mlflow.log_params({"batch": k, "champion": report["champion"]})
+        mlflow.log_metrics(
+            {
+                "accuracy": acc["accuracy"],
+                "reference_accuracy": acc["reference_accuracy"],
+                "drop": acc["drop"],
+                "retrain": float(acc["retrain"]),
+                "drift_share": drift["drift_share"],
+                **({"embedding_auc": drift["embedding_auc"]} if drift["embedding_auc"] else {}),
+                **{f"accuracy_{d}": v for d, v in acc["per_domain"].items()},
+            }
+        )
+        mlflow.log_dict(report, "batch_report.json")
+
+
+@cache
+def _tokenizer(model_dir: str) -> Any:
+    from transformers import AutoTokenizer
+
+    return AutoTokenizer.from_pretrained(model_dir)
+
+
+def build(state_path: Path, end_batch: int) -> Controller:
+    import pandas as pd
+
+    from quantjudge.controller.github import dispatch_retrain, read_secret
+    from quantjudge.controller.swap import JudgeSwapper
+    from quantjudge.data import paths
+    from quantjudge.judge.vllm_judge import VLLMJudge
+    from quantjudge.loadgen.replay import replay
+    from quantjudge.runtime import results
+    from quantjudge.runtime.registry import Registry
+    from quantjudge.runtime.vllm_docker import DockerVLLM
+    from quantjudge.serve.request_log import RequestLog
+    from quantjudge.train.data import load_batch
+
+    p, s = params(), settings()
+    api = os.environ.get("API_URL", "http://127.0.0.1:8080")
+    registry = Registry(s.mlflow_tracking_uri, s.registered_model)
+
+    def judge_for(url: str, model_dir: str) -> Any:
+        return VLLMJudge(url, _tokenizer(model_dir), endpoint=p["serve"]["judge_endpoint"])
+
+    swapper = JudgeSwapper(
+        DockerVLLM(),
+        registry,
+        judge_for,
+        api_url=api,
+        models_dir=Path(os.environ.get("MODELS_DIR", "/work/models")),
+        image=p["serve"]["vllm_image"],
+        max_model_len=p["serve"]["judge_max_model_len"],
+    )
+    log = RequestLog(Path(os.environ.get("REQUEST_LOG_DIR", "/logs/requests")))
+    repo = os.environ.get("GITHUB_REPO", "rayanelghazzi/quantjudge")
+
+    def dispatch(batch: int) -> None:
+        dispatch_retrain(repo, read_secret(s.gcp_project, "github-dispatch-token"), batch)
+
+    def run_replay(prompts: pd.DataFrame, tag: str, limit: int) -> Any:
+        return replay(prompts, api, tag, n=4, concurrency=8, limit=limit, seed=p["data"]["seed"])
+
+    deps = ControllerDeps(
+        registry=registry,
+        swapper=swapper,
+        judge_for=judge_for,
+        replay=run_replay,
+        read_log=log.read,
+        load_labels=load_batch,
+        load_prompts=lambda k: pd.read_parquet(paths.batch_dir(k) / "prompts.parquet"),
+        dispatch=dispatch,
+        read_result=lambda name: results.read(s.bucket, name),
+        log_batch=log_batch,
+        on_event=on_event,
+    )
+    cfg = ControllerConfig(
+        end_batch=end_batch, accuracy_threshold=p["retrain"]["accuracy_drop_threshold"]
+    )
+    return Controller(deps, cfg, state_path)
+
+
+def main(state_path: Path, end_batch: int, metrics_port: int = 9101) -> None:
+    start_http_server(metrics_port)
+    build(state_path, end_batch).run()

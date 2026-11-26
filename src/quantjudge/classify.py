@@ -33,6 +33,7 @@ def user_text(conversation: Sequence[Message], max_chars: int = 4000) -> str:
 class Label:
     language: str
     domain: str
+    embedding: list[float] | None = None
 
 
 class LanguageDetector:
@@ -76,12 +77,17 @@ class PromptClassifier:
         self.domain_model = joblib.load(directory / meta["domain_model_file"])
 
     def label(self, conversations: Sequence[Sequence[Message]]) -> list[Label]:
+        """Language, domain and the prompt embedding (logged for embedding drift)."""
         texts = [user_text(c) for c in conversations]
         languages = self.languages.detect(texts)
-        english = [i for i, lang in enumerate(languages) if lang == "en"]
+        embeddings = self.embedder.embed(texts)
         domains = ["multilingual"] * len(texts)
+        english = [i for i, lang in enumerate(languages) if lang == "en"]
         if english:
-            predicted = self.domain_model.predict(self.embedder.embed([texts[i] for i in english]))
+            predicted = self.domain_model.predict(embeddings[english])
             for i, d in zip(english, predicted, strict=True):
                 domains[i] = str(d)
-        return [Label(lang, d) for lang, d in zip(languages, domains, strict=True)]
+        return [
+            Label(lang, d, [round(float(x), 5) for x in emb])
+            for lang, d, emb in zip(languages, domains, embeddings, strict=True)
+        ]

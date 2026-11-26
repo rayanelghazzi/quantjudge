@@ -18,6 +18,34 @@ job_app = typer.Typer(no_args_is_help=True, help="GPU jobs, run on the pipeline 
 app.add_typer(job_app, name="job")
 model_app = typer.Typer(no_args_is_help=True, help="The model registry: champion and rollback.")
 app.add_typer(model_app, name="model")
+serve_app = typer.Typer(no_args_is_help=True, help="Services on the serving VM.")
+app.add_typer(serve_app, name="serve")
+
+
+@serve_app.command("controller")
+def serve_controller(
+    state: Annotated[Path, typer.Option(help="State file; the loop resumes from it")] = Path(
+        "/work/controller-state.json"
+    ),
+    end_batch: Annotated[int, typer.Option(help="Last batch to replay")] = 8,
+) -> None:
+    """Run the replay loop: traffic, drift, accuracy checks, retrains, judge swaps."""
+    from quantjudge.controller.main import main
+
+    main(state, end_batch)
+
+
+@serve_app.command("api")
+def serve_api(
+    host: Annotated[str, typer.Option()] = "0.0.0.0",
+    port: Annotated[int, typer.Option()] = 8080,
+) -> None:
+    """Run the best-of-N API (configured by environment variables; see serve/main.py)."""
+    import uvicorn
+
+    from quantjudge.serve.main import build_app
+
+    uvicorn.run(build_app(), host=host, port=port, log_level="info")
 
 
 def _print_summary(report: dict) -> None:
@@ -51,11 +79,13 @@ def job_feasibility() -> None:
 
 
 @data_app.command("pull")
-def data_pull() -> None:
-    """Fetch the split and batch data from the bucket (works without a git checkout)."""
+def data_pull(
+    target: Annotated[list[str] | None, typer.Option(help="DVC stage to fetch; repeatable")] = None,
+) -> None:
+    """Fetch data stage outputs from the bucket (works without a git checkout)."""
     from quantjudge.pipeline import jobs
 
-    jobs.pull_data()
+    jobs.pull_data(tuple(target) if target else ("split", "batches"))
 
 
 def _registry():

@@ -1,0 +1,120 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from quantjudge.judge import LengthJudge
+from quantjudge.serve.app import ServeState, create_app
+from quantjudge.serve.request_log import RequestLog
+
+
+class FakeChat:
+    def __init__(self):
+        self.calls = []
+
+    async def generate(self, messages, n, max_tokens, temperature):
+        self.calls.append((messages, n))
+        return [f"answer {'x' * i}" for i in range(n)]  # the last one is longest
+
+    async def healthy(self):
+        return True
+
+
+class FakeLabel:
+    language, domain, embedding = "en", "code", [0.1, 0.2]
+
+
+class FakeClassifier:
+    def label(self, conversations):
+        return [FakeLabel() for _ in conversations]
+
+
+@pytest.fixture
+def setup(tmp_path):
+    state = ServeState(
+        chat=FakeChat(),
+        judge_factory=lambda url, model_dir: LengthJudge(),
+        log=RequestLog(tmp_path / "logs"),
+        classifier=FakeClassifier(),
+    )
+    return state, TestClient(create_app(state))
+
+
+BODY = {"messages": [{"role": "user", "content": "How do I sort a list?"}], "n": 4, "tag": "b3"}
+
+
+def test_no_judge_means_503(setup):
+    _, client = setup
+    assert client.post("/v1/best_of_n", json=BODY).status_code == 503
+    assert client.get("/healthz").status_code == 503
+
+
+def test_best_of_n_picks_the_judges_favourite_and_logs_it(setup):
+    state, client = setup
+    assert (
+        client.post(
+            "/admin/judge", json={"url": "http://j", "version": "v7", "model_dir": "/m"}
+        ).status_code
+        == 200
+    )
+    resp = client.post("/v1/best_of_n", json={**BODY, "return_candidates": True})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["index"] == 3 and body["answer"] == "answer xxx"
+    assert body["judge_version"] == "v7"
+    assert body["labels"] == {"language": "en", "domain": "code"}
+    assert len(body["candidates"]) == 4
+    logged = state.log.read("b3")
+    assert len(logged) == 1
+    row = logged.iloc[0]
+    assert row["domain"] == "code" and row["judge_version"] == "v7"
+    assert row["score_gap"] == pytest.approx(1.0)
+    assert list(row["embedding"]) == [0.1, 0.2]
+    assert client.get("/healthz").json()["judge_version"] == "v7"
+
+
+def test_metrics_are_exported(setup):
+    _, client = setup
+    client.post("/admin/judge", json={"url": "u", "version": "v1", "model_dir": "/m"})
+    client.post("/v1/best_of_n", json=BODY)
+    text = client.get("/metrics").text
+    assert 'qj_requests_total{judge_version="v1",status="ok"} 1.0' in text
+    assert 'qj_prompts_total{domain="code",language_group="en"} 1.0' in text
+    assert 'qj_judge_info{judge_version="v1"} 1.0' in text
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"messages": []},
+        {"messages": [{"role": "assistant", "content": "hi"}]},
+        {"messages": BODY["messages"], "n": 9},
+    ],
+)
+def test_bad_requests_are_rejected(setup, bad):
+    _, client = setup
+    client.post("/admin/judge", json={"url": "u", "version": "v1", "model_dir": "/m"})
+    assert client.post("/v1/best_of_n", json=bad).status_code == 422
+
+
+def test_admin_is_local_only(tmp_path):
+    state = ServeState(
+        chat=FakeChat(), judge_factory=lambda u, m: LengthJudge(), log=RequestLog(tmp_path)
+    )
+    remote = TestClient(create_app(state), client=("203.0.113.5", 5000))
+    assert (
+        remote.post(
+            "/admin/judge", json={"url": "u", "version": "v1", "model_dir": "/m"}
+        ).status_code
+        == 403
+    )
+
+
+def test_upstream_failure_is_a_502_and_counted(setup):
+    state, client = setup
+    client.post("/admin/judge", json={"url": "u", "version": "v1", "model_dir": "/m"})
+
+    async def broken(*a, **k):
+        raise RuntimeError("chat down")
+
+    state.chat.generate = broken
+    assert client.post("/v1/best_of_n", json=BODY).status_code == 502
+    assert 'status="error"} 1.0' in client.get("/metrics").text

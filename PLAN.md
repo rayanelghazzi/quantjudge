@@ -404,7 +404,8 @@ deployed judge are scored on the same pairs:
 
 - **Newest data.** On the 500-pair gate slice of the newest batch (section 4.3), the new judge
   must be better than the deployed one. Fixing this drop is the reason we retrained.
-- **Everything else.** On the fixed evaluation set, the new judge must not be worse overall, and
+- **Everything else.** On the fixed evaluation set, the new judge must not be more than half a
+  point worse overall, and
   no domain may drop by more than 2 points. This catches a retrain that fixes code but forgets
   STEM.
 - **Floor.** On the fixed evaluation set it must beat the simple baselines ("pick the longer
@@ -421,7 +422,9 @@ gives a much tighter answer. Concretely:
 - "Better" on the gate slice: the paired test shows a gain at 90% confidence. With 500 pairs
   this can confirm a gain of about 3 points or more, which is the size of drop that triggers a
   retrain.
-- "Not worse" overall: the paired test does not show a loss.
+- "Not worse" overall: fails only if the drop is over 0.5 points and the paired test confirms
+  it. With 2,000 shared pairs the test can confirm losses far too small to matter, so a
+  confirmed 0.2-point loss alone must not block a retrain that fixed the newest data.
 - "No domain drops more than 2 points": a domain fails only if its measured drop is over
   2 points and the paired test confirms the drop is not noise. For STEM, 2 points is only five
   pairs, so the raw number alone cannot decide.
@@ -542,7 +545,7 @@ it fast. The sample of older data stops the judge from forgetting domains it alr
 | Tracking and data storage | MLflow self-hosted on a small always-on GCP VM (`qj-mlflow`), with artifacts in a Cloud Storage bucket. DVC data in the same bucket. Replaces DagsHub. | DagsHub refused the sign-up. Self-hosting needs no extra account; the cost is that teammates need access to the GCP project to browse runs. |
 | Retrain trigger | Accuracy decides: retrain when a new batch is more than 3 points below the deployed judge's reference accuracy (held-out data with its training mix). The drift score warns. | See section 6. The threshold is a starting value, fixed after stage 1. |
 | Retrain data | Latest batches plus a sample of older data, capped, warm-started. | See section 6. |
-| Gate rule | Part 1: the new FP16 judge must beat the deployed judge on the newest batch's 500-pair gate slice, not be worse on the fixed evaluation set (no domain down more than 2 points), and beat the simple baselines. Part 2: ship the cheapest version within 1 point of the new FP16 (2 points per domain) and not slower; it must also pass part 1. Every comparison is a paired test. | Checking against the deployed judge stops a worse retrain from shipping. Per-domain checks stop a model that is fine on average but broken on one domain. See section 5, "The gate". |
+| Gate rule | Part 1: the new FP16 judge must beat the deployed judge on the newest batch's 500-pair gate slice, not be more than 0.5 points worse on the fixed evaluation set (no domain down more than 2 points), and beat the simple baselines. Part 2: ship the cheapest version within 1 point of the new FP16 (2 points per domain) and not slower; it must also pass part 1. Every comparison is a paired test. | Checking against the deployed judge stops a worse retrain from shipping. Per-domain checks stop a model that is fine on average but broken on one domain. See section 5, "The gate". |
 | Canary | None. The judge is swapped in one step; the previous version is kept for one-command rollback. | Simpler. The gate's comparison with the deployed judge does most of what a canary would. |
 | Drift batches | Eight batches: 4,000 pairs for batch 1, 1,800 for the rest (schedule in 4.4). | Batch 1 must train a judge from nothing. STEM and multilingual pairs limit the rest. |
 | Ties and margins | Drop ties. Train without a margin first; try the score size as a margin as one experiment. | Ties have no winner. The margin is a cheap experiment, not a default. |
