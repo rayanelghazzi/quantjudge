@@ -12,7 +12,7 @@ dependencies = [
     "jinja2>=3.1",
     "mlflow-skinny>=3.18,<3.19",
     "numpy>=2.0",
-    "pandas>=2.2",
+    "pandas>=2.2,<3",  # evidently 0.7 does not support pandas 3
     "pyarrow>=18.0",
     "pydantic>=2.9",
     "python-dotenv>=1.0",
@@ -82,7 +82,11 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Import from src directly: on some Macs a background service hides the editable-install .pth
+# file in .venv, and Python skips hidden .pth files.
+pythonpath = ["src"]
 addopts = "-ra"
 markers = [
     "network: needs to download from the Hugging Face Hub",
+    "slow: trains a tiny model; needs the train extra",
 ]

@@ -1,10 +1,11 @@
 # Data pipeline (IMPLEMENTATION_PLAN.md phase 2). Run with `uv run dvc repro`, after
 # `uv sync --extra data --extra classify --extra serve --extra monitor`.
+# Commands set PYTHONPATH=src so they work even if the editable install's .pth file is hidden.
 # Data and models are cached in the bucket; reports are committed to git.
 
 stages:
   download:
-    cmd: uv run --no-sync qj data download
+    cmd: PYTHONPATH=src uv run --no-sync python -m quantjudge.cli data download
     params:
       - data.dataset
       - data.subset
@@ -13,7 +14,7 @@ stages:
       - data/raw
 
   transform:
-    cmd: uv run --no-sync qj data transform
+    cmd: PYTHONPATH=src uv run --no-sync python -m quantjudge.cli data transform
     deps:
       - data/raw
       - src/quantjudge/data/transform.py
@@ -24,7 +25,7 @@ stages:
       - data/pairs.parquet
 
   eda:
-    cmd: uv run --no-sync qj data eda
+    cmd: PYTHONPATH=src uv run --no-sync python -m quantjudge.cli data eda
     deps:
       - data/raw
       - data/pairs.parquet
@@ -41,7 +42,7 @@ stages:
           cache: false
 
   split:
-    cmd: uv run --no-sync qj data split
+    cmd: PYTHONPATH=src uv run --no-sync python -m quantjudge.cli data split
     deps:
       - data/pairs.parquet
       - src/quantjudge/data/split.py
@@ -60,7 +61,7 @@ stages:
           cache: false
 
   batches:
-    cmd: uv run --no-sync qj data batches
+    cmd: PYTHONPATH=src uv run --no-sync python -m quantjudge.cli data batches
     deps:
       - data/splits/replay_pool.parquet
       - src/quantjudge/data/batches.py
@@ -75,7 +76,7 @@ stages:
           cache: false
 
   domain_clf:
-    cmd: uv run --no-sync qj data domain-clf
+    cmd: PYTHONPATH=src uv run --no-sync python -m quantjudge.cli data domain-clf
     deps:
       - data/splits/replay_pool.parquet
       - data/splits/eval.parquet

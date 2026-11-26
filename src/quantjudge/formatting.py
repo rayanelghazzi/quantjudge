@@ -18,7 +18,8 @@ class ChatTokenizer(Protocol):
 
 
 def validate_conversation(conversation: Sequence[Message]) -> None:
-    if not conversation:
+    # len() rather than truthiness: conversations read from Parquet arrive as numpy arrays.
+    if len(conversation) == 0:
         raise ValueError("conversation is empty")
     for i, message in enumerate(conversation):
         if set(message) < {"role", "content"}:

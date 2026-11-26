@@ -37,6 +37,20 @@ batches:
   gate_slice_pairs_first: 1000
   early_stop_pairs: 200
 
+train:
+  lora_r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  learning_rate: 1.0e-4
+  epochs: 1
+  per_device_batch: 2
+  grad_accumulation: 8        # 16 pairs per optimizer step
+  warmup: 0.03                # share of steps
+  eval_every_steps: 50
+  early_stopping_patience: 3  # evaluations without improvement
+  center_rewards_coefficient: 0.01
+  offline_early_stop_pairs: 500
+
 retrain:
   accuracy_drop_threshold: 0.03   # retrain when a batch is this far below reference accuracy
   latest_batches: 2
@@ -46,5 +60,6 @@ retrain:
 gate:
   confidence: 0.90
   domain_max_drop: 0.02
+  overall_max_drop: 0.005        # "not worse than deployed": tolerated confirmed drop
   quant_max_drop: 0.01
   latency_tolerance: 1.05         # "not slower": p50 at most 5% above FP16 (provisional)

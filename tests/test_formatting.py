@@ -32,6 +32,13 @@ def test_render_appends_answer_as_assistant_and_strips_trailing_whitespace():
     }
 
 
+def test_render_accepts_numpy_arrays_as_read_from_parquet():
+    import numpy as np
+
+    conversation = np.array(MULTI_TURN, dtype=object)
+    assert render(conversation, "a", EchoTokenizer()) == render(MULTI_TURN, "a", EchoTokenizer())
+
+
 def test_render_does_not_modify_the_input_conversation():
     conversation = [dict(m) for m in MULTI_TURN]
     render(conversation, "answer", EchoTokenizer())
