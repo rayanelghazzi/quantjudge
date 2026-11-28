@@ -47,6 +47,27 @@ def test_feasibility_job_reports_all_three_checks(env):
     assert set(report["C"]["accuracy_by_batch"]) == set(range(2, 9))
 
 
+def test_feasibility_rerun_reuses_the_trained_judge(env):
+    batches = {k: make_batch(k) for k in range(1, 9)}
+    merged = env.work / "feasibility" / "merged"
+    merged.mkdir(parents=True)
+    (merged / "tokenizer_config.json").write_text("{}")
+    (merged / "quality").write_text("0.72")
+
+    def must_not_train(*args, **kwargs):
+        raise AssertionError("trained again")
+
+    report = run_feasibility(
+        env,
+        train_fn=must_not_train,
+        quantize_fn=fake_quantize({"int8": 0.0, "int4": 0.0}),
+        hf_judge_fn=lambda d: QualityJudge(0.72, "hf"),
+        loader=batches.__getitem__,
+        eval_set=make_pairs("eval", 1200),
+    )
+    assert report["A"]["passed"]
+
+
 @pytest.mark.parametrize(
     ("domains", "by_batch", "passed"),
     [

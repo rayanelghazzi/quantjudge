@@ -89,14 +89,18 @@ def run_feasibility(
         seed=p["data"]["seed"],
         loader=loader,
     )
-    trained = train_fn(
-        data.train,
-        data.early_stop,
-        work,
-        base_model=p["models"]["judge_base"],
-        cfg=TrainConfig.from_params(p),
-    )
-    free_gpu()
+    if (work / "merged" / "tokenizer_config.json").exists():
+        # A previous run trained this judge already (the tokenizer is saved last); reuse it.
+        trained = TrainResult(work / "adapter", work / "merged", {"reused": True})
+    else:
+        trained = train_fn(
+            data.train,
+            data.early_stop,
+            work,
+            base_model=p["models"]["judge_base"],
+            cfg=TrainConfig.from_params(p),
+        )
+        free_gpu()
 
     sample = eval_set.iloc[np.random.default_rng(0).permutation(len(eval_set))[:1000]]
     hf = hf_judge_fn(trained.merged_dir)

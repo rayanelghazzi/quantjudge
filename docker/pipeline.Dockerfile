@@ -2,7 +2,8 @@
 # The CUDA runtime comes with the PyTorch wheels; the VM provides the NVIDIA driver.
 FROM ghcr.io/astral-sh/uv:0.13.10-python3.12-trixie-slim
 
-RUN apt-get update && apt-get install -y --no-install-recommends git \
+# gcc: Triton compiles small GPU kernel launchers at run time (GPTQ in llm-compressor needs it).
+RUN apt-get update && apt-get install -y --no-install-recommends git gcc libc6-dev \
     && rm -rf /var/lib/apt/lists/*
 
 ENV UV_COMPILE_BYTECODE=1 \
