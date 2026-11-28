@@ -15,7 +15,14 @@ def env(tmp_path, monkeypatch):
     p["latency"] = {"prompts": 20, "candidates": 4, "warmup": 2}
     p["quantize"] = {**p["quantize"], "calibration_samples": 4}
     reg = Registry(f"file://{tmp_path}/mlruns", "cycle-test")
-    tok = type("Tok", (), {"apply_chat_template": lambda self, c, **k: str(c)})()
+    tok = type(
+        "Tok",
+        (),
+        {
+            "apply_chat_template": lambda self, c, **k: str(c),
+            "__call__": lambda self, t, **k: {"input_ids": t.split()},
+        },
+    )()
     return JobEnv(
         work=tmp_path / "work",
         bucket=str(tmp_path / "bucket"),

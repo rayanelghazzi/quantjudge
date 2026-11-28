@@ -113,6 +113,10 @@ def run_feasibility(
     )
     dirs = {"fp16": trained.merged_dir}
     for precision in PRECISIONS:
+        done = work / precision / ".quantized"
+        if done.exists():  # a previous run quantized this judge already
+            dirs[precision] = work / precision
+            continue
         dirs[precision] = quantize_fn(
             trained.merged_dir,
             work / precision,
@@ -121,6 +125,7 @@ def run_feasibility(
             max_length=p["quantize"]["calibration_max_length"],
             smoothquant_strength=p["quantize"]["smoothquant_strength"],
         )
+        Path(dirs[precision], ".quantized").touch()
         free_gpu()
 
     batches = {k: loader(k) for k in range(1, 9)}
@@ -132,7 +137,12 @@ def run_feasibility(
     check_b: dict[str, Any] = {}
     check_c: dict[str, Any] = {}
     workload = latency_workload(
-        eval_set, p["latency"]["prompts"], p["latency"]["candidates"], p["data"]["seed"]
+        eval_set,
+        p["latency"]["prompts"],
+        p["latency"]["candidates"],
+        p["data"]["seed"],
+        tokenizer=env.tokenizer,
+        max_len=p["serve"]["judge_max_model_len"],
     )
     for precision, model_dir in dirs.items():
         with env.serve(str(model_dir), f"feasibility-{precision}") as judge:
@@ -170,6 +180,8 @@ def run_feasibility(
                 ).as_dict()
                 for c in (1, 8)
             }
+        # Keep what is done so far, so a crash later does not lose it.
+        results.write(env.bucket, "feasibility-partial", {"A": check_a, "B": check_b, "C": check_c})
 
     fp16 = check_a["precisions"]["fp16"]
     check_a["passed"] = bool(

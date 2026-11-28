@@ -54,7 +54,7 @@ def _score(
 ) -> Scored:
     with env.serve(model, name) as judge:
         s = score_sets(judge, sets)
-        lat = measure_latency(judge, sets["eval"], env.params) if timed else None
+        lat = measure_latency(judge, sets["eval"], env.params, env.tokenizer) if timed else None
     k = sets["gate_batch"]
     ref = s["reference"]
     return Scored(

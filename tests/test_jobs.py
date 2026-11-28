@@ -85,3 +85,14 @@ def test_feasibility_rerun_reuses_the_trained_judge(env):
 )
 def test_drift_verdict(domains, by_batch, passed):
     assert drift_verdict(by_batch, 0.71, 0.03, domains)["passed"] is passed
+
+
+def test_latency_workload_only_draws_answers_that_fit(env):
+    from quantjudge.pipeline.common import latency_workload
+
+    pairs = make_pairs("lat", 60)
+    long = " ".join(["word"] * 5000)
+    pairs.loc[: len(pairs) // 2, "chosen"] = long
+    work = latency_workload(pairs, 10, 4, 0, tokenizer=env.tokenizer, max_len=3072)
+    assert len(work) == 10
+    assert all(long not in answers for _, answers in work)

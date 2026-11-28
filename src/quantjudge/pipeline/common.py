@@ -78,22 +78,52 @@ def score_sets(judge: Judge, sets: dict[str, pd.DataFrame]) -> dict[str, pd.Data
 
 
 def latency_workload(
-    pairs: pd.DataFrame, prompts: int, candidates: int, seed: int
+    pairs: pd.DataFrame,
+    prompts: int,
+    candidates: int,
+    seed: int,
+    tokenizer: Any = None,
+    max_len: int | None = None,
 ) -> list[tuple[Sequence[dict[str, str]], list[str]]]:
     """Realistic scoring requests: real conversations, each with `candidates` real answers drawn
-    from the same set (so lengths match what the judge sees)."""
+    from the same set (so lengths match what the judge sees). With a tokenizer, only answers that
+    fit the judge's context with that conversation are drawn (vLLM rejects longer inputs)."""
+    from quantjudge.formatting import render
+
     rng = np.random.default_rng(seed)
     answers = np.concatenate([pairs["chosen"].to_numpy(), pairs["rejected"].to_numpy()])
-    picked = pairs.iloc[rng.permutation(len(pairs))[:prompts]]
-    return [
-        (list(conv), list(rng.choice(answers, size=candidates, replace=False)))
-        for conv in picked["prompt"]
-    ]
+    work = []
+    for conv in pairs.iloc[rng.permutation(len(pairs))]["prompt"]:
+        conv = list(conv)
+        picked: list[str] = []
+        for i in rng.permutation(len(answers))[: candidates * 20]:
+            ans = str(answers[i])
+            if tokenizer is not None and max_len is not None:
+                text = render(conv, ans, tokenizer)
+                if len(tokenizer(text, add_special_tokens=False)["input_ids"]) > max_len:
+                    continue
+            picked.append(ans)
+            if len(picked) == candidates:
+                break
+        if len(picked) == candidates:
+            work.append((conv, picked))
+        if len(work) == prompts:
+            break
+    return work
 
 
-def measure_latency(judge: Judge, pairs: pd.DataFrame, params: dict[str, Any]) -> LatencyResult:
+def measure_latency(
+    judge: Judge, pairs: pd.DataFrame, params: dict[str, Any], tokenizer: Any = None
+) -> LatencyResult:
     cfg = params["latency"]
-    workload = latency_workload(pairs, cfg["prompts"], cfg["candidates"], params["data"]["seed"])
+    workload = latency_workload(
+        pairs,
+        cfg["prompts"],
+        cfg["candidates"],
+        params["data"]["seed"],
+        tokenizer=tokenizer,
+        max_len=params["serve"]["judge_max_model_len"],
+    )
     return measure(judge, workload, warmup=cfg["warmup"])
 
 

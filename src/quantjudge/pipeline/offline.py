@@ -83,7 +83,7 @@ def run_offline(
         with env.serve(str(model), name) as judge:
             scored[name] = score_pairs(judge, test)
             if name in model_dirs:
-                latency[name] = measure_latency(judge, test, p).as_dict()
+                latency[name] = measure_latency(judge, test, p, env.tokenizer).as_dict()
 
     versus_fp16 = {}
     for precision in PRECISIONS:
