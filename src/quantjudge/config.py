@@ -20,7 +20,7 @@ class Settings(BaseModel):
 
     gcp_project: str = "quantjudge"
     gcp_region: str = "us-central1"
-    gcp_zone: str = "us-central1-a"
+    gcp_zone: str = "us-central1-c"
     bucket: str = "gs://quantjudge-555719984034"
     mlflow_tracking_uri: str = "http://localhost:5000"
     image_repo: str = "us-central1-docker.pkg.dev/quantjudge/quantjudge"

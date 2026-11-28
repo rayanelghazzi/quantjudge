@@ -7,8 +7,8 @@
 set -euo pipefail
 
 PROJECT="${PROJECT:-quantjudge}"
-ZONE="${ZONE:-us-central1-a}"
-MACHINE="${MACHINE:-g2-standard-8}"       # 8 vCPU, 32 GB RAM, 1x NVIDIA L4
+ZONE="${ZONE:-us-central1-c}"   # GPU VMs; L4s were sold out in -a
+MACHINE="${MACHINE:-g2-standard-4}"       # 4 vCPU, 16 GB RAM, 1x NVIDIA L4 (-8 was sold out)
 IMAGE_FAMILY="${IMAGE_FAMILY:-common-cu129-ubuntu-2204-nvidia-580}"
 DISK_GB="${DISK_GB:-150}"
 ONLY="${ONLY:-}"

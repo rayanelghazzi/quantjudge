@@ -10,7 +10,7 @@
 set -euo pipefail
 
 PROJECT="${PROJECT:-quantjudge}"
-ZONE="${ZONE:-us-central1-a}"
+ZONE="${ZONE:-us-central1-c}"   # GPU VMs; L4s were sold out in -a
 VM="${VM:-qj-pipeline}"
 BUCKET="${BUCKET:-gs://quantjudge-555719984034}"
 IMAGE="us-central1-docker.pkg.dev/${PROJECT}/quantjudge/pipeline:latest"

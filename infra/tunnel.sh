@@ -5,13 +5,14 @@
 #                            Prometheus http://localhost:9090
 #   infra/tunnel.sh mlflow   MLflow http://localhost:5000
 set -euo pipefail
-ZONE="${ZONE:-us-central1-a}"
+GPU_ZONE="${GPU_ZONE:-us-central1-c}"
+MLFLOW_ZONE="${MLFLOW_ZONE:-us-central1-a}"
 case "${1:-serve}" in
   serve)
-    exec gcloud compute ssh qj-serve --zone "$ZONE" --tunnel-through-iap -- -N \
+    exec gcloud compute ssh qj-serve --zone "$GPU_ZONE" --tunnel-through-iap -- -N \
       -L 3000:127.0.0.1:3000 -L 8080:127.0.0.1:8080 -L 9090:127.0.0.1:9090 ;;
   mlflow)
-    exec gcloud compute ssh qj-mlflow --zone "$ZONE" --tunnel-through-iap -- -N \
+    exec gcloud compute ssh qj-mlflow --zone "$MLFLOW_ZONE" --tunnel-through-iap -- -N \
       -L 5000:127.0.0.1:5000 ;;
   *) echo "usage: tunnel.sh [serve|mlflow]" >&2; exit 2 ;;
 esac
