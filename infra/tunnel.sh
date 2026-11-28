@@ -5,7 +5,7 @@
 #                            Prometheus http://localhost:9090
 #   infra/tunnel.sh mlflow   MLflow http://localhost:5000
 set -euo pipefail
-GPU_ZONE="${GPU_ZONE:-us-central1-c}"
+GPU_ZONE="${GPU_ZONE:-$(gcloud storage cat gs://quantjudge-555719984034/config/qj-serve-zone 2>/dev/null || echo us-central1-c)}"
 MLFLOW_ZONE="${MLFLOW_ZONE:-us-central1-a}"
 case "${1:-serve}" in
   serve)

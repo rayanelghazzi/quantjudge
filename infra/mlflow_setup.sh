@@ -101,5 +101,5 @@ fi
 
 log "Done"
 echo "  Bucket:            ${BUCKET}"
-echo "  MLflow (internal): http://qj-mlflow:5000"
+echo "  MLflow (internal): http://qj-mlflow.us-central1-a.c.quantjudge.internal:5000"
 echo "  MLflow from Mac:   gcloud compute ssh qj-mlflow --zone ${ZONE} --tunnel-through-iap -- -N -L 5000:localhost:5000"

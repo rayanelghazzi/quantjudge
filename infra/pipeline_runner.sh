@@ -17,7 +17,7 @@ JOB=$(get qj-job); ARGS=$(get qj-args); IMAGE=$(get qj-image)
 RESULT=$(get qj-result); JOB_ID=$(get qj-job-id)
 BUCKET=$(get qj-bucket); MLFLOW=$(get qj-mlflow)
 BUCKET=${BUCKET:-gs://quantjudge-555719984034}
-MLFLOW=${MLFLOW:-http://qj-mlflow:5000}
+MLFLOW=${MLFLOW:-http://qj-mlflow.us-central1-a.c.quantjudge.internal:5000}
 
 mkdir -p /work/logs /work/done /cache/huggingface
 LOG=/work/logs/${JOB_ID:-none}.log

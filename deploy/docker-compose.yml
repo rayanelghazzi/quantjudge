@@ -61,7 +61,7 @@ services:
       - qj data pull --target split --target batches && exec qj serve controller --state /work/controller-state.json
     environment:
       <<: *hf
-      MLFLOW_TRACKING_URI: http://qj-mlflow:5000
+      MLFLOW_TRACKING_URI: http://qj-mlflow.us-central1-a.c.quantjudge.internal:5000
       API_URL: http://127.0.0.1:8080
       MODELS_DIR: /work/models
       REQUEST_LOG_DIR: /logs/requests

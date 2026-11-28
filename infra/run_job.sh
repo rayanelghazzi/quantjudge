@@ -5,16 +5,23 @@
 #   infra/run_job.sh feasibility --wait
 #   infra/run_job.sh cycle --args "--batch 3" --result cycle-3 --wait
 #   infra/run_job.sh offline --image us-central1-docker.pkg.dev/quantjudge/quantjudge/pipeline:<sha>
+#   infra/run_job.sh feasibility --relocate --wait
+#
+# --relocate: if no L4 is free in the VM's zone, rebuild the VM (it only holds caches) in the
+# first US zone that has one. Needs rights to create VMs, so it is for the Mac, not GitHub.
 #
 # Used from the Mac and by the retrain workflow in GitHub Actions.
 set -euo pipefail
 
 PROJECT="${PROJECT:-quantjudge}"
-ZONE="${ZONE:-us-central1-c}"   # GPU VMs; L4s were sold out in -a
 VM="${VM:-qj-pipeline}"
 BUCKET="${BUCKET:-gs://quantjudge-555719984034}"
+# The VM's zone is kept in the bucket by create_vms.sh, since L4 capacity moves us around.
+ZONE="${ZONE:-$(gcloud storage cat "$BUCKET/config/$VM-zone" 2>/dev/null || echo us-central1-c)}"
+CANDIDATE_ZONES="${CANDIDATE_ZONES:-us-central1-a us-central1-b us-central1-c us-east4-a us-east4-c \
+us-east1-b us-east1-c us-east1-d us-west1-a us-west1-b us-west1-c us-west4-a us-west4-c}"
 IMAGE="us-central1-docker.pkg.dev/${PROJECT}/quantjudge/pipeline:latest"
-ARGS="" RESULT="" WAIT=0 TIMEOUT=10800
+ARGS="" RESULT="" WAIT=0 TIMEOUT=10800 RELOCATE=0
 
 JOB="${1:?usage: run_job.sh <cycle|offline|feasibility> [--args ...] [--result name] [--image ...] [--wait]}"
 shift
@@ -24,6 +31,7 @@ while [[ $# -gt 0 ]]; do
     --result) RESULT="$2"; shift 2 ;;
     --image) IMAGE="$2"; shift 2 ;;
     --wait) WAIT=1; shift ;;
+    --relocate) RELOCATE=1; shift ;;
     --timeout) TIMEOUT="$2"; shift 2 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
@@ -40,17 +48,40 @@ fi
 
 # Remove any stale result so waiting cannot pick up an old one.
 gcloud storage rm "$BUCKET/results/$RESULT.json" --quiet >/dev/null 2>&1 || true
-gc compute instances add-metadata "$VM" --zone "$ZONE" --metadata \
-  "qj-job=$JOB,qj-args=$ARGS,qj-image=$IMAGE,qj-result=$RESULT,qj-job-id=$JOB_ID,qj-bucket=$BUCKET"
-# L4s are often sold out for a while; keep retrying the start instead of failing on the first try.
+gc compute instances add-metadata "$VM" --zone "$ZONE" --metadata "qj-job=$JOB,qj-args=$ARGS,\
+qj-image=$IMAGE,qj-result=$RESULT,qj-job-id=$JOB_ID,qj-bucket=$BUCKET"
+JOB_METADATA="qj-job=$JOB,qj-args=$ARGS,qj-image=$IMAGE,qj-result=$RESULT,qj-job-id=$JOB_ID,qj-bucket=$BUCKET"
+
+# Rebuild the VM in another zone with the job already in its metadata, so the GPU is never let go.
+relocate() {
+  local here="$(cd "$(dirname "$0")" && pwd)" z m
+  for z in $CANDIDATE_ZONES; do
+    [[ "$z" == "$ZONE" ]] && continue
+    for m in g2-standard-8 g2-standard-4; do
+      echo "trying $m in $z"
+      if ZONE=$z MACHINE=$m ONLY=$VM NO_STOP=1 EXTRA_METADATA="$JOB_METADATA" \
+          "$here/create_vms.sh" >/dev/null 2>&1 \
+          && gc compute instances describe "$VM" --zone "$z" >/dev/null 2>&1; then
+        echo "created $VM in $z ($m); deleting the old one in $ZONE"
+        gc compute instances delete "$VM" --zone "$ZONE" || true
+        ZONE=$z
+        return 0
+      fi
+    done
+  done
+  return 1
+}
+
+# L4s are often sold out for a while; keep retrying (and, with --relocate, look in other zones).
 start_deadline=$(( $(date +%s) + ${START_RETRY_MIN:-120} * 60 ))
 until out=$(gc compute instances start "$VM" --zone "$ZONE" 2>&1); do
-  if ! grep -q "RESOURCE_POOL_EXHAUSTED\|STOCKOUT" <<<"$out"; then echo "$out" >&2; exit 1; fi
+  if ! grep -q "RESOURCE_POOL_EXHAUSTED\\|STOCKOUT" <<<"$out"; then echo "$out" >&2; exit 1; fi
+  if [[ $RELOCATE -eq 1 ]] && relocate; then break; fi
   if (( $(date +%s) > start_deadline )); then
-    echo "no L4 free in $ZONE for ${START_RETRY_MIN:-120} minutes; try again later" >&2
+    echo "no L4 free for ${START_RETRY_MIN:-120} minutes; try again later" >&2
     exit 1
   fi
-  echo "$(date -u +%H:%M) no L4 free in $ZONE yet; retrying in 3 minutes"
+  echo "$(date -u +%H:%M) no L4 free yet; retrying in 3 minutes"
   sleep 180
 done
 echo "started $JOB on $VM (job id $JOB_ID)"

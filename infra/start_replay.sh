@@ -2,7 +2,7 @@
 # Start (or resume) the replay loop on the serving VM. It resumes from
 # /work/controller-state.json; pass --reset to start again from batch 2 with the batch-1 judge.
 set -euo pipefail
-ZONE="${ZONE:-us-central1-c}"   # GPU VMs; L4s were sold out in -a
+ZONE="${ZONE:-$(gcloud storage cat gs://quantjudge-555719984034/config/qj-serve-zone 2>/dev/null || echo us-central1-c)}"
 RESET=""
 [[ "${1:-}" == "--reset" ]] && RESET="sudo rm -f /work/controller-state.json && "
 

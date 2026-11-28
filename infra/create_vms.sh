@@ -12,6 +12,8 @@ MACHINE="${MACHINE:-g2-standard-4}"       # 4 vCPU, 16 GB RAM, 1x NVIDIA L4 (-8 
 IMAGE_FAMILY="${IMAGE_FAMILY:-common-cu129-ubuntu-2204-nvidia-580}"
 DISK_GB="${DISK_GB:-150}"
 ONLY="${ONLY:-}"
+NO_STOP="${NO_STOP:-}"            # 1: leave the new VM running (run_job.sh --relocate)
+EXTRA_METADATA="${EXTRA_METADATA:-}" # e.g. the job to run on first boot
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 gc() { gcloud --project "$PROJECT" --quiet "$@"; }
@@ -31,10 +33,10 @@ create() {  # name, startup script
     --image-family "$IMAGE_FAMILY" --image-project deeplearning-platform-release \
     --boot-disk-size "${DISK_GB}GB" --boot-disk-type pd-balanced \
     --service-account "$(sa "$name")" --scopes cloud-platform \
-    --metadata install-nvidia-driver=True,enable-oslogin=TRUE \
+    --metadata "install-nvidia-driver=True,enable-oslogin=TRUE${EXTRA_METADATA:+,$EXTRA_METADATA}" \
     --metadata-from-file startup-script="$startup"
-  # The first boot installs the driver and would run the startup script with no job; stop it.
-  gc compute instances stop "$name" --zone "$ZONE"
+  # The first boot would run the startup script with no job; stop it (unless it was given one).
+  [[ -n "$NO_STOP" ]] || gc compute instances stop "$name" --zone "$ZONE"
 }
 
 create qj-pipeline "$HERE/pipeline_runner.sh"
@@ -45,4 +47,11 @@ if [[ -z "$ONLY" || "$ONLY" == "qj-pipeline" ]]; then
   gc compute instances add-iam-policy-binding qj-pipeline --zone "$ZONE" \
     --member "serviceAccount:$(sa qj-github)" --role roles/compute.instanceAdmin.v1 >/dev/null
 fi
-gc compute instances list --filter="name~^qj-" --format="table(name,status,machineType.basename())"
+# Where each GPU VM lives; run_job.sh and GitHub Actions read this (they cannot list VMs).
+for name in qj-pipeline qj-serve; do
+  [[ -n "$ONLY" && "$ONLY" != "$name" ]] && continue
+  if gc compute instances describe "$name" --zone "$ZONE" >/dev/null 2>&1; then
+    echo "$ZONE" | gcloud storage cp - "${BUCKET:-gs://quantjudge-555719984034}/config/$name-zone" --quiet
+  fi
+done
+gc compute instances list --filter="name~^qj-" --format="table(name,zone.basename(),status,machineType.basename())"
