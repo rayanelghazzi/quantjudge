@@ -4,6 +4,29 @@
 # (infra/start_replay.sh), so a reboot never restarts a replay by itself.
 set -uo pipefail
 
+# The Deep Learning VM image has the NVIDIA driver but not Docker. Install Docker, its compose
+# plugin and NVIDIA's container toolkit from their official repositories on first boot.
+ensure_docker() {
+  if command -v docker >/dev/null && docker compose version >/dev/null 2>&1 \
+      && command -v nvidia-ctk >/dev/null; then return 0; fi
+  export DEBIAN_FRONTEND=noninteractive
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] \
+https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+    > /etc/apt/sources.list.d/docker.list
+  curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey \
+    | gpg --dearmor --yes -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+  curl -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list \
+    | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#' \
+    > /etc/apt/sources.list.d/nvidia-container-toolkit.list
+  apt-get update -q
+  apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-compose-plugin \
+    nvidia-container-toolkit
+  nvidia-ctk runtime configure --runtime=docker
+  systemctl restart docker
+}
+
 REGISTRY=us-central1-docker.pkg.dev/quantjudge/quantjudge
 META=http://metadata.google.internal/computeMetadata/v1/instance/attributes
 SERVE_TAG=$(curl -sf -H "Metadata-Flavor: Google" "$META/qj-serve-tag" || echo latest)
@@ -12,6 +35,7 @@ DIR=/opt/quantjudge
 mkdir -p "$DIR" /work /logs /cache/huggingface
 
 for _ in $(seq 1 60); do nvidia-smi >/dev/null 2>&1 && break; sleep 10; done
+ensure_docker
 gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
 docker pull "$SERVE_IMAGE"
 
