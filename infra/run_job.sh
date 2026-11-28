@@ -42,7 +42,17 @@ fi
 gcloud storage rm "$BUCKET/results/$RESULT.json" --quiet >/dev/null 2>&1 || true
 gc compute instances add-metadata "$VM" --zone "$ZONE" --metadata \
   "qj-job=$JOB,qj-args=$ARGS,qj-image=$IMAGE,qj-result=$RESULT,qj-job-id=$JOB_ID,qj-bucket=$BUCKET"
-gc compute instances start "$VM" --zone "$ZONE"
+# L4s are often sold out for a while; keep retrying the start instead of failing on the first try.
+start_deadline=$(( $(date +%s) + ${START_RETRY_MIN:-120} * 60 ))
+until out=$(gc compute instances start "$VM" --zone "$ZONE" 2>&1); do
+  if ! grep -q "RESOURCE_POOL_EXHAUSTED\|STOCKOUT" <<<"$out"; then echo "$out" >&2; exit 1; fi
+  if (( $(date +%s) > start_deadline )); then
+    echo "no L4 free in $ZONE for ${START_RETRY_MIN:-120} minutes; try again later" >&2
+    exit 1
+  fi
+  echo "$(date -u +%H:%M) no L4 free in $ZONE yet; retrying in 3 minutes"
+  sleep 180
+done
 echo "started $JOB on $VM (job id $JOB_ID)"
 echo "log: $BUCKET/logs/$JOB_ID.log (written when the job ends)"
 
