@@ -8,7 +8,7 @@
 #   infra/run_job.sh feasibility --relocate --wait
 #
 # --relocate: if no L4 is free in the VM's zone, rebuild the VM (it only holds caches) in the
-# first US zone that has one. Needs rights to create VMs, so it is for the Mac, not GitHub.
+# first zone (Canada, US, Europe, Asia) that has one. Needs rights to create VMs, so it is for the Mac, not GitHub.
 #
 # Used from the Mac and by the retrain workflow in GitHub Actions.
 set -euo pipefail
@@ -18,8 +18,14 @@ VM="${VM:-qj-pipeline}"
 BUCKET="${BUCKET:-gs://quantjudge-555719984034}"
 # The VM's zone is kept in the bucket by create_vms.sh, since L4 capacity moves us around.
 ZONE="${ZONE:-$(gcloud storage cat "$BUCKET/config/$VM-zone" 2>/dev/null || echo us-central1-c)}"
-CANDIDATE_ZONES="${CANDIDATE_ZONES:-us-central1-a us-central1-b us-central1-c us-east4-a us-east4-c \
-us-east1-b us-east1-c us-east1-d us-west1-a us-west1-b us-west1-c us-west4-a us-west4-c}"
+# Canada first (closest to the data and MLflow), then the US, Europe and Asia.
+CANDIDATE_ZONES="${CANDIDATE_ZONES:-northamerica-northeast2-a northamerica-northeast2-b \
+northamerica-northeast1-b northamerica-northeast1-c us-central1-a us-central1-b us-central1-c \
+us-east4-a us-east4-c us-east1-b us-east1-c us-east1-d us-west1-a us-west1-b us-west1-c \
+us-west4-a us-west4-c europe-west4-a europe-west4-b europe-west4-c europe-west1-b europe-west1-c \
+europe-west2-a europe-west2-b europe-west3-a europe-west3-b europe-west6-b europe-west6-c \
+asia-east1-a asia-east1-b asia-east1-c asia-northeast1-a asia-northeast1-b asia-northeast1-c \
+asia-northeast3-a asia-northeast3-b asia-southeast1-a asia-southeast1-b asia-southeast1-c}"
 IMAGE="us-central1-docker.pkg.dev/${PROJECT}/quantjudge/pipeline:latest"
 ARGS="" RESULT="" WAIT=0 TIMEOUT=10800 RELOCATE=0
 
