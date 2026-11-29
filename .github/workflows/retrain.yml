@@ -29,7 +29,8 @@ env:
 jobs:
   retrain:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    # Up to 2 hours waiting for a free L4 (run_job.sh) plus the 3-hour job; GitHub's cap is 6 hours.
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v7
 
