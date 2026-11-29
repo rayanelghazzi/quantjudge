@@ -90,11 +90,22 @@ def run_offline(
         "random": score_pairs(RandomJudge(seed=p["data"]["seed"]), test),
     }
     latency: dict[str, Any] = {}
+    # Each model's scores and latency are kept on disk, so a rerun after a crash skips them.
+    cache = work / "scores"
+    cache.mkdir(parents=True, exist_ok=True)
     for name, model in [*model_dirs.items(), ("upper_bound", upper_bound)]:
+        scores_file, latency_file = cache / f"{name}.parquet", cache / f"{name}.latency.json"
+        if scores_file.exists() and (name not in model_dirs or latency_file.exists()):
+            scored[name] = pd.read_parquet(scores_file)
+            if name in model_dirs:
+                latency[name] = json.loads(latency_file.read_text())
+            continue
         with env.serve(str(model), name) as judge:
             scored[name] = score_pairs(judge, test)
             if name in model_dirs:
                 latency[name] = measure_latency(judge, test, p, env.tokenizer).as_dict()
+                latency_file.write_text(json.dumps(latency[name]))
+        scored[name].to_parquet(scores_file)
 
     versus_fp16 = {}
     for precision in PRECISIONS:
@@ -124,6 +135,8 @@ def run_offline(
         "upper_bound_model": upper_bound,
     }
 
+    # Saved before MLflow logging, so an MLflow failure does not lose the results.
+    results.write(env.bucket, "offline", report)
     mlflow.set_experiment("offline")
     with mlflow.start_run(run_name="offline-judge") as run:
         mlflow.log_metrics(

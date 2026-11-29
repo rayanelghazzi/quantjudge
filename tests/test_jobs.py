@@ -28,6 +28,38 @@ def test_offline_job_builds_tables_1_and_2(env, tmp_path):
     assert results.read(env.bucket, "offline")["run_id"] == report["run_id"]
 
 
+def test_offline_rerun_reuses_scores_and_survives_mlflow_failure(env, tmp_path, monkeypatch):
+    ub = tmp_path / "upper"
+    ub.mkdir()
+    (ub / "quality").write_text("0.9")
+    kwargs = dict(
+        quantize_fn=fake_quantize({"int8": 0.0, "int4": 0.05}),
+        pool=make_pairs("pool", 900),
+        test=make_pairs("test", 800),
+        upper_bound=str(ub),
+    )
+    mlflow = env.registry.mlflow
+
+    def broken(name):
+        raise RuntimeError("MLflow is down")
+
+    monkeypatch.setattr(mlflow, "set_experiment", broken)
+    with pytest.raises(RuntimeError):
+        run_offline(env, train_fn=fake_train(0.75), **kwargs)
+    # The results were saved before MLflow failed.
+    first = results.read(env.bucket, "offline")
+    assert set(first["table2"]) == {"fp16", "int8", "int4"}
+    monkeypatch.undo()
+
+    def must_not_serve(*args, **kwargs):
+        raise AssertionError("scored again")
+
+    monkeypatch.setattr(env, "serve", must_not_serve)
+    report = run_offline(env, train_fn=fake_train(0.75), **kwargs)
+    assert report["table1"] == first["table1"]
+    assert report["table2"]["int8"]["latency"] == first["table2"]["int8"]["latency"]
+
+
 def test_feasibility_job_reports_all_three_checks(env):
     batches = {k: make_batch(k) for k in range(1, 9)}
     report = run_feasibility(

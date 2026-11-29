@@ -68,24 +68,28 @@ if [ ! -f /var/lib/mlflow/.installed-${MLFLOW_VERSION} ]; then
   python3 -m venv /opt/mlflow
   /opt/mlflow/bin/pip install --upgrade pip
   /opt/mlflow/bin/pip install "mlflow==${MLFLOW_VERSION}" google-cloud-storage
-  cat > /etc/systemd/system/mlflow.service <<'UNIT'
+  cat > /etc/cron.d/mlflow-backup <<'CRON'
+15 3 * * * root sqlite3 /var/lib/mlflow/mlflow.db ".backup /tmp/mlflow.db" && gcloud storage cp /tmp/mlflow.db ${BUCKET}/backups/mlflow-\$(date +\%F).db
+CRON
+  touch /var/lib/mlflow/.installed-${MLFLOW_VERSION}
+fi
+# Written on every boot so changes here reach an existing VM.
+# --allowed-hosts: MLflow rejects Host headers it does not know (DNS-rebinding protection); the
+# jobs use the full internal name, the laptop uses localhost through the IAP tunnel.
+cat > /etc/systemd/system/mlflow.service <<'UNIT'
 [Unit]
 Description=MLflow tracking server
 After=network-online.target
 [Service]
 ExecStart=/opt/mlflow/bin/mlflow server --host 0.0.0.0 --port 5000 --workers 1 \
   --backend-store-uri sqlite:////var/lib/mlflow/mlflow.db \
-  --default-artifact-root ${BUCKET}/mlflow --no-serve-artifacts
+  --default-artifact-root ${BUCKET}/mlflow --no-serve-artifacts \
+  --allowed-hosts qj-mlflow.${ZONE}.c.${PROJECT}.internal:5000,qj-mlflow:5000,localhost:5000,127.0.0.1:5000
 Restart=always
 [Install]
 WantedBy=multi-user.target
 UNIT
-  cat > /etc/cron.d/mlflow-backup <<'CRON'
-15 3 * * * root sqlite3 /var/lib/mlflow/mlflow.db ".backup /tmp/mlflow.db" && gcloud storage cp /tmp/mlflow.db ${BUCKET}/backups/mlflow-\$(date +\%F).db
-CRON
-  systemctl daemon-reload && systemctl enable mlflow
-  touch /var/lib/mlflow/.installed-${MLFLOW_VERSION}
-fi
+systemctl daemon-reload && systemctl enable mlflow
 systemctl restart mlflow
 EOF
 )"
