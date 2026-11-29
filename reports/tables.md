@@ -37,3 +37,26 @@ Skywork's training data may overlap with HelpSteer3, so its row is a reference p
 
 Latency: 150 requests, each scoring 8 candidate answers to one prompt, sent 1 at a time on one NVIDIA L4 with vLLM.
 GPU memory is not listed separately: vLLM reserves a fixed share of the GPU, and the weights take about the size on disk.
+
+## Table 3: best-of-N with our judge
+
+500 prompts, 8 candidates each from Qwen/Qwen2.5-1.5B-Instruct; quality is the score Skywork/Skywork-Reward-V2-Llama-3.1-8B gives the picked answer (higher is better; only differences mean anything). MLflow run `5e2e3520917d4dbda234e8f13af301f6`.
+
+| N | Random pick | Our pick | Reference judge's pick | Our gain (95% interval) | Share of the possible gain |
+| --- | --- | --- | --- | --- | --- |
+| 1 | +0.68 | +0.68 | +0.68 | +0.00 (+0.00 to +0.00) | — |
+| 2 | +0.70 | +0.77 | +0.81 | +0.07 (+0.06 to +0.09) | 69.2% |
+| 4 | +0.70 | +0.80 | +0.87 | +0.10 (+0.08 to +0.12) | 57.9% |
+| 8 | +0.70 | +0.84 | +0.92 | +0.14 (+0.12 to +0.16) | 64.2% |
+
+Our gain at N = 8 by domain, and with each version of the judge:
+
+| Judge | All | General | STEM | Code | Multilingual |
+| --- | --- | --- | --- | --- | --- |
+| FP16 | +0.14 | +0.15 | +0.14 | +0.09 | +0.18 |
+| INT8 W8A8 | +0.13 | +0.15 | +0.13 | +0.09 | +0.17 |
+| INT4 W4A16 | +0.13 | +0.15 | +0.12 | +0.09 | +0.16 |
+
+The reference judge is a model too, so quality here means what a much larger judge prefers, not a human verdict.
+
+![Best-of-N quality by N](figures/bon.png)
