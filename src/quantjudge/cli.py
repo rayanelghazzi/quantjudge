@@ -37,6 +37,33 @@ def serve_controller(
     main(state, end_batch)
 
 
+@serve_app.command("cost")
+def serve_cost(
+    url: Annotated[str, typer.Option(help="The best-of-N API")] = "http://localhost:8080",
+    prompts: Annotated[Path, typer.Option(help="Prompts (Parquet with a `prompt` column)")] = Path(
+        "data/splits/bestofn_prompts.parquet"
+    ),
+    requests: Annotated[int, typer.Option(help="Requests per N and concurrency")] = 100,
+    usd_per_hour: Annotated[
+        float, typer.Option(help="Hourly price of the serving VM (on-demand)")
+    ] = 0.0,
+    bucket: Annotated[str | None, typer.Option(help="Where results/bestofn-cost.json goes")] = None,
+) -> None:
+    """Table 3's cost columns: latency and GPU cost per request for N = 1, 2, 4, 8."""
+    import pandas as pd
+
+    from quantjudge.loadgen.cost import measure_cost
+    from quantjudge.runtime import results
+
+    if usd_per_hour <= 0:
+        raise typer.BadParameter("give --usd-per-hour (the serving VM's on-demand price)")
+    report = measure_cost(
+        pd.read_parquet(prompts), url, requests=requests, usd_per_hour=usd_per_hour
+    )
+    typer.echo(results.write(bucket or settings().bucket, "bestofn-cost", report))
+    typer.echo(json.dumps(report["by_n"], indent=2))
+
+
 @serve_app.command("api")
 def serve_api(
     host: Annotated[str, typer.Option()] = "0.0.0.0",

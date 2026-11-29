@@ -107,3 +107,24 @@ def test_table_3_and_figure_render(tmp_path):
     pytest.importorskip("matplotlib")  # in the analysis extra, not in CI's
     bestofn_figure(report, str(tmp_path / "bon.png"))
     assert (tmp_path / "bon.png").stat().st_size > 1000
+
+
+def test_cost_per_n_comes_from_throughput():
+    from quantjudge.loadgen.cost import measure_cost
+    from quantjudge.loadgen.replay import ReplayStats
+
+    def fake_replay(prompts, url, tag, *, n, concurrency, limit, **kw):
+        secs = n * 10.0 / concurrency  # bigger N costs more; concurrency shares the GPU
+        return ReplayStats(tag, limit, limit, 0, secs, 0.1 * n, 0.2 * n)
+
+    out = measure_cost(
+        pd.DataFrame({"prompt": []}),
+        "u",
+        requests=10,
+        concurrency=8,
+        usd_per_hour=0.72,
+        replay_fn=fake_replay,
+    )
+    one, eight = out["by_n"]["1"], out["by_n"]["8"]
+    assert eight["gpu_s"] == 8 * one["gpu_s"] and eight["p50_s"] > one["p50_s"]
+    assert abs(one["usd_per_1000"] - one["gpu_s"] / 3600 * 0.72 * 1000) < 1e-12
