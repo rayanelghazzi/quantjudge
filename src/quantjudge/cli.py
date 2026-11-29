@@ -20,6 +20,8 @@ model_app = typer.Typer(no_args_is_help=True, help="The model registry: champion
 app.add_typer(model_app, name="model")
 serve_app = typer.Typer(no_args_is_help=True, help="Services on the serving VM.")
 app.add_typer(serve_app, name="serve")
+report_app = typer.Typer(no_args_is_help=True, help="Tables for reports/, from the jobs' results.")
+app.add_typer(report_app, name="report")
 
 
 @serve_app.command("controller")
@@ -76,6 +78,35 @@ def job_feasibility() -> None:
 
     report = jobs.feasibility()
     typer.echo(json.dumps({k: report[k].get("passed") for k in ("A", "C")}, indent=2))
+
+
+@report_app.command("tables")
+def report_tables(
+    source: Annotated[
+        str | None, typer.Option(help="Results base (bucket or folder); default: the bucket")
+    ] = None,
+    out: Annotated[Path, typer.Option(help="Markdown file to write")] = Path("reports/tables.md"),
+    commit: Annotated[
+        str | None, typer.Option(help="Commit the job's image was built from; default: HEAD")
+    ] = None,
+) -> None:
+    """Write tables 1 and 2 from results/offline.json, with the commit and MLflow run ID."""
+    import subprocess
+
+    from quantjudge.report.tables import offline_tables
+    from quantjudge.runtime import results
+
+    report = results.read(source or settings().bucket, "offline")
+    if report is None or "table1" not in report:
+        raise typer.BadParameter("no finished results/offline.json")
+    commit = (
+        commit
+        or subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+        ).stdout.strip()
+    )
+    out.write_text(offline_tables(report, commit=commit, run_id=report.get("run_id")))
+    typer.echo(f"wrote {out}")
 
 
 @data_app.command("pull")

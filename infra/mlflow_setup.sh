@@ -81,6 +81,9 @@ cat > /etc/systemd/system/mlflow.service <<'UNIT'
 Description=MLflow tracking server
 After=network-online.target
 [Service]
+# MLflow 3.x starts ~7 background job workers by default; they fill the e2-micro's 1 GB and
+# requests time out. We use no server-side jobs.
+Environment=MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false
 ExecStart=/opt/mlflow/bin/mlflow server --host 0.0.0.0 --port 5000 --workers 1 \
   --backend-store-uri sqlite:////var/lib/mlflow/mlflow.db \
   --default-artifact-root ${BUCKET}/mlflow --no-serve-artifacts \

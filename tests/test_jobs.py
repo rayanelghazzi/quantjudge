@@ -128,3 +128,23 @@ def test_latency_workload_only_draws_answers_that_fit(env):
     work = latency_workload(pairs, 10, 4, 0, tokenizer=env.tokenizer, max_len=3072)
     assert len(work) == 10
     assert all(long not in answers for _, answers in work)
+
+
+def test_report_tables_renders_tables_1_and_2(env, tmp_path):
+    from quantjudge.report.tables import offline_tables
+
+    ub = tmp_path / "upper"
+    ub.mkdir()
+    (ub / "quality").write_text("0.9")
+    report = run_offline(
+        env,
+        train_fn=fake_train(0.75),
+        quantize_fn=fake_quantize({"int8": 0.0, "int4": 0.05}),
+        pool=make_pairs("pool", 900),
+        test=make_pairs("test", 800),
+        upper_bound=str(ub),
+    )
+    md = offline_tables(report, commit="abc1234", run_id=report["run_id"])
+    assert "## Table 1" in md and "## Table 2" in md
+    assert "Pick the longer answer" in md and "INT4 W4A16" in md
+    assert "abc1234" in md and report["run_id"] in md
