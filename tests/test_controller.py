@@ -1,9 +1,10 @@
 """The controller's replay loop in a simulated world.
 
-The first judge is trained on general and STEM and is worse on code and multilingual. Batches move
-toward code and multilingual, as in the real schedule. A retrain produces a judge that is good on
-every domain it has seen. The controller should retrain when accuracy drops, swap the new judge
-in, rebuild its drift reference, and carry on.
+The first judge is trained on general and STEM. Batches move toward code and multilingual, as in
+the real schedule. As phase 3 measured, the judge is not worse on the new domains, so the trigger
+is the shift in the domain mix; an accuracy drop is a safety net, tested with a judge that does get
+worse on domains it has not seen. A retrain produces a new champion; the controller swaps it in,
+rebuilds its drift reference, and carries on.
 """
 
 import hashlib
@@ -82,16 +83,18 @@ class Version:
     batches: list[int]
     reference_accuracy: float
     precision: str = "int8"
+    unseen_quality: float = 0.72  # as measured: no worse on domains it has not trained on
 
     @property
     def quality(self) -> dict[str, float]:
         seen = {d for b in self.batches for d, s in zip(DOMAINS, MIXES[b], strict=True) if s > 0}
-        return {d: (0.72 if d in seen else 0.55) for d in DOMAINS}
+        return {d: (0.72 if d in seen else self.unseen_quality) for d in DOMAINS}
 
 
 class World:
-    def __init__(self, tmp_path):
-        self.versions = [Version(1, [1], 0.72)]
+    def __init__(self, tmp_path, unseen_quality=0.72):
+        self.unseen_quality = unseen_quality
+        self.versions = [Version(1, [1], 0.72, unseen_quality=unseen_quality)]
         self.champion_v = 1
         self.results: dict[str, dict] = {}
         self.deployed: list[int] = []
@@ -137,7 +140,9 @@ class World:
     # the pipeline, as seen from the controller
     def dispatch(self, k):
         self.dispatched.append(k)
-        new = Version(len(self.versions) + 1, list(range(1, k + 1)), 0.72)
+        new = Version(
+            len(self.versions) + 1, list(range(1, k + 1)), 0.72, unseen_quality=self.unseen_quality
+        )
         self.versions.append(new)
         self.champion_v = new.version
         self.results[f"cycle-{k}"] = {
@@ -152,7 +157,7 @@ def world(tmp_path):
     return World(tmp_path)
 
 
-def controller(world, tmp_path, end_batch=5):
+def controller(world, tmp_path, end_batch=5, mix_shift_threshold=0.2):
     deps = ControllerDeps(
         registry=type("R", (), {"champion": lambda self: world.champion()})(),
         swapper=type("S", (), {"deploy": lambda self, v: world.deploy(v)})(),
@@ -166,37 +171,68 @@ def controller(world, tmp_path, end_batch=5):
         sleep=world.sleep,
         now=lambda: world.clock,
     )
-    cfg = ControllerConfig(end_batch=end_batch, traffic_per_batch=400, reference_prompts=200)
+    cfg = ControllerConfig(
+        end_batch=end_batch,
+        traffic_per_batch=1000,
+        reference_prompts=800,
+        mix_shift_threshold=mix_shift_threshold,
+    )
     return Controller(deps, cfg, tmp_path / "state.json")
 
 
-def test_retrains_when_accuracy_drops_then_settles(world, tmp_path):
+def test_retrains_when_the_domain_mix_moves(world, tmp_path):
     reports = controller(world, tmp_path).run()
     assert [r["batch"] for r in reports] == [2, 3, 4, 5]
-    # Batch 2 (5% unseen domains) dips less than the 3-point threshold; batch 3 (25%) does not.
-    assert not reports[0]["accuracy"]["retrain"]
-    assert reports[1]["accuracy"]["retrain"]
-    assert world.dispatched == [3]
-    assert world.deployed == [1, 2]
-    # After the retrain, the new judge has seen every domain and stays above the threshold.
-    assert not any(r["accuracy"]["retrain"] for r in reports[2:])
+    # Batch 2 moved 10% of the traffic: no retrain. Batch 3 moved 30%: retrain.
+    assert reports[0]["drift"]["mix_shift"] < 0.15 and not reports[0]["retrain_reasons"]
+    assert reports[1]["drift"]["mix_shift"] > 0.25
+    assert reports[1]["retrain_reasons"] == ["mix_shift"]
+    assert world.dispatched[0] == 3
+    # Accuracy never drops (the judge is as good on new domains), so it never triggers.
+    assert not any(r["accuracy"]["retrain"] for r in reports)
+    assert all(r["retrain_reasons"] in ([], ["mix_shift"]) for r in reports)
     # Drift: batch 3's traffic differs from the first judge's reference, and the embeddings see it.
     assert reports[1]["drift"]["columns"]["domain"]["drifted"]
     assert reports[1]["drift"]["embedding_auc"] > 0.6
     state = State.load(tmp_path / "state.json")
-    assert state.next_batch == 6 and state.served_version == 2
-    assert state.reference_tag == "ref-v2"
+    assert state.next_batch == 6 and state.served_version == len(world.versions)
+    assert state.reference_tag == f"ref-v{len(world.versions)}"
     kinds = [e["type"] for e in state.events]
-    assert kinds.count("reference_built") == 2 and kinds[-1] == "replay_finished"
+    assert kinds.count("reference_built") == len(world.versions)
+    assert kinds.count("decision") == 4 and kinds[-1] == "replay_finished"
 
 
-def test_resumes_from_saved_state(world, tmp_path):
-    first = controller(world, tmp_path, end_batch=3)
-    first.run()
-    second = controller(world, tmp_path, end_batch=5)
-    reports = second.run()
-    assert [r["batch"] for r in reports] == [4, 5]
+def test_the_reference_follows_the_new_training_mix(world, tmp_path):
+    """After the retrain on batches 1-3, the reference looks like that mix, so batch 4 is measured
+    against what the new judge learned from, not against the first judge's data."""
+    from quantjudge.monitor.drift import drift_report
+
+    controller(world, tmp_path, end_batch=4).run()
+    assert world.dispatched[0] == 3
+    b4 = world.log.read("b4")
+    old = drift_report(world.log.read("ref-v1"), b4)["mix_shift"]
+    new = drift_report(world.log.read("ref-v2"), b4)["mix_shift"]
+    assert new < old - 0.1
+
+
+def test_accuracy_drop_is_a_safety_net(tmp_path):
+    world = World(tmp_path, unseen_quality=0.55)  # this judge is bad on domains it has not seen
+    reports = controller(world, tmp_path, mix_shift_threshold=1.0).run()  # mix never triggers
+    assert not reports[0]["retrain_reasons"]  # batch 2: 5% unseen, a dip under 3 points
+    assert reports[1]["retrain_reasons"] == ["accuracy_drop"]
     assert world.dispatched == [3]
+    # After the retrain, the new judge has seen every domain and stays above the threshold.
+    assert not any(r["retrain_reasons"] for r in reports[2:])
+
+
+def test_resumes_from_saved_state(tmp_path):
+    whole = World(tmp_path / "whole")
+    controller(whole, tmp_path / "whole").run()
+    split = World(tmp_path / "split")
+    controller(split, tmp_path / "split", end_batch=3).run()
+    reports = controller(split, tmp_path / "split", end_batch=5).run()
+    assert [r["batch"] for r in reports] == [4, 5]
+    assert split.dispatched == whole.dispatched
 
 
 def test_no_champion_starts_with_cycle_1(world, tmp_path):

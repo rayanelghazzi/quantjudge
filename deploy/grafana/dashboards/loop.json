@@ -116,7 +116,7 @@
     },
     {
       "id": 4,
-      "title": "Retrain below",
+      "title": "Retrain at mix shift",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -135,7 +135,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "qj_loop_retrain_below",
+          "expr": "qj_loop_mix_shift_threshold",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -183,8 +183,8 @@
       "options": {}
     },
     {
-      "id": 6,
-      "title": "Serving judge's accuracy on each batch (retrain when it falls below the line)",
+      "id": 10,
+      "title": "Domain-mix shift from the judge's training mix (retrain at the threshold)",
       "type": "bargauge",
       "datasource": {
         "type": "prometheus",
@@ -193,7 +193,64 @@
       "gridPos": {
         "x": 0,
         "y": 4,
-        "w": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "qj_loop_mix_shift",
+          "legendFormat": "batch {{batch}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 0.6,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.3
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Serving judge's accuracy on each batch (safety net: retrain if it drops 3 points)",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
         "h": 8
       },
       "targets": [

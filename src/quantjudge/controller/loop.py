@@ -2,9 +2,12 @@
 
 For each batch k:
   1. replay a sample of batch k's prompts through the API (tag "bk");
-  2. drift report: batch k's traffic against the serving judge's reference traffic;
+  2. drift report: batch k's traffic against the serving judge's reference traffic, which looks
+     like the judge's training data;
   3. accuracy check: the serving judge on batch k's labels, against its reference accuracy;
-  4. if the check fails: start the retrain workflow and wait for `results/cycle-k.json`;
+  4. retrain when the domain mix has moved far enough from the training mix (the trigger), or, as
+     a safety net, when accuracy has dropped: start the retrain workflow and wait for
+     `results/cycle-k.json`. Whether the new judge ships is the gate's decision, not ours;
   5. if a new champion appeared: swap it in and rebuild the reference traffic.
 
 All state lives in a JSON file, so a restarted controller resumes where it stopped.
@@ -30,7 +33,10 @@ class ControllerConfig:
     end_batch: int = 8
     traffic_per_batch: int = 1000
     reference_prompts: int = 500
+    mix_shift_threshold: float = 0.30
     accuracy_threshold: float = 0.03
+    latest_batches: int = 2
+    older_sample_fraction: float = 0.30
     retrain_timeout_s: float = 3 * 3600
     poll_s: float = 60
 
@@ -111,14 +117,20 @@ class Controller:
         return result
 
     def build_reference(self, champion: Any) -> str:
-        """Replay held-out prompts from the batches the champion trained on: traffic that looks
-        like its training data, through exactly the same path as live traffic."""
+        """Replay held-out prompts from the batches the champion trained on, weighted like its
+        training data (the latest batches in full, a sample of older ones): traffic that looks like
+        what it learned from, through exactly the same path as live traffic."""
         frames = []
-        for b in champion.batches:
+        batches = sorted(champion.batches)
+        latest = set(batches[-self.cfg.latest_batches :])
+        for b in batches:
             labels = self.deps.load_labels(b)
             held_out = set(labels.loc[labels["role"] == "gate", "conv_id"])
             prompts = self.deps.load_prompts(b)
-            frames.append(prompts[prompts["conv_id"].isin(held_out)])
+            prompts = prompts[prompts["conv_id"].isin(held_out)]
+            if b not in latest:
+                prompts = prompts.sample(frac=self.cfg.older_sample_fraction, random_state=b)
+            frames.append(prompts)
         tag = f"ref-v{champion.version}"
         self.deps.replay(pd.concat(frames, ignore_index=True), tag, self.cfg.reference_prompts)
         self.state.reference_tag = tag
@@ -150,6 +162,8 @@ class Controller:
         self._event(
             "drift",
             batch=k,
+            mix_shift=drift["mix_shift"],
+            mix_shift_threshold=self.cfg.mix_shift_threshold,
             drift_share=drift["drift_share"],
             embedding_auc=drift["embedding_auc"],
             drifted=[c for c, v in drift["columns"].items() if v["drifted"]],
@@ -171,14 +185,21 @@ class Controller:
             retrain=check["retrain"],
             per_domain=check["per_domain"],
         )
+        reasons = []
+        if drift["mix_shift"] >= self.cfg.mix_shift_threshold:
+            reasons.append("mix_shift")
+        if check["retrain"]:
+            reasons.append("accuracy_drop")
         report = {
             "batch": k,
             "champion": champion.version,
             "traffic": _stats_dict(stats),
             "drift": drift,
             "accuracy": check,
+            "retrain_reasons": reasons,
         }
-        if check["retrain"]:
+        self._event("decision", batch=k, retrain=bool(reasons), reasons=reasons)
+        if reasons:
             report["retrain"] = self.retrain(k)
             self.sync_judge()
         self.deps.log_batch(k, report)

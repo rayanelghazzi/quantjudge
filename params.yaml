@@ -52,7 +52,13 @@ train:
   offline_early_stop_pairs: 500
 
 retrain:
-  accuracy_drop_threshold: 0.03   # retrain when a batch is this far below reference accuracy
+  # The trigger: retrain when the domain mix of incoming traffic has moved this far (total
+  # variation distance) from the serving judge's training mix. Chosen from the batch schedule so
+  # the replay retrains about three times (after batches 3, 5 and 7). Phase 3 found that drift
+  # does not lower accuracy (the judge is better on code and multilingual), so accuracy cannot be
+  # the trigger; whether a retrained judge ships is the gate's decision.
+  mix_shift_threshold: 0.30
+  accuracy_drop_threshold: 0.03   # safety net: also retrain when accuracy drops this much
   latest_batches: 2
   older_sample_fraction: 0.30
   max_pairs: 6000

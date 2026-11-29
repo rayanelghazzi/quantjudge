@@ -248,8 +248,8 @@ gate never saw.
 **Held-out slices inside each batch.** Each batch has two slices that are never trained on:
 
 - A **gate slice** of 500 pairs (1,000 for batch 1). The gate uses the newest batch's slice to
-  check that a retrain fixed the drop (section 5, "The gate"). The slices of the batches a judge
-  trained on also give its **reference accuracy** for the retrain trigger (section 6).
+  check that a retrain improved on the new data (section 5, "The gate"). The slices of the
+  batches a judge trained on also give its **reference accuracy** (section 6).
 - A small slice for early stopping, so the fixed evaluation set is never used to make training
   choices.
 
@@ -281,12 +281,14 @@ only about 90 STEM and 130 multilingual pairs are left unused
 ([reports/batches.json](reports/batches.json)). Each batch therefore trains on 2,800 (batch 1)
 or 1,100 (later batches) new pairs.
 
-**Checking that the drift is real.** The whole loop assumes that a judge trained on general and
-STEM is clearly worse on code and multilingual. That may not hold: the base model already knows
-code and many languages, and "which answer is better" may carry over between domains. So the
-first experiment in stage 1 trains a judge on batch 1 and measures its accuracy per domain. If
-the drop is too small to trigger a retrain, we make the shift harsher (for example, later batches
-that are almost entirely code or multilingual) before building the loop around it.
+**Checking that the drift is real.** The loop was first built on the assumption that a judge
+trained on general and STEM is clearly worse on code and multilingual. Stage 1 tested it, and it
+does not hold: a judge trained on batch 1 scored 72% on code and 78% on multilingual, against 69%
+on general and 66% on STEM, and its accuracy rose rather than fell as the batches drifted (71% on
+batch 2, 73% on batch 8; [phase 3 results](IMPLEMENTATION_PLAN.md#3a-status)). Code and
+multilingual pairs are easier to call in this data, and the base model already knows code and
+many languages. So drift does not cause an accuracy drop to react to, and the retrain trigger is
+the drift itself (section 6).
 
 Each batch is stored as two parts, to match how data arrives in production (section 6):
 
@@ -403,7 +405,8 @@ judge keeps serving.
 deployed judge are scored on the same pairs:
 
 - **Newest data.** On the 500-pair gate slice of the newest batch (section 4.3), the new judge
-  must be better than the deployed one. Fixing this drop is the reason we retrained.
+  must be better than the deployed one. This new data is the reason we retrained, so a retrain
+  that does not improve on it is not worth shipping.
 - **Everything else.** On the fixed evaluation set, the new judge must not be more than half a
   point worse overall, and
   no domain may drop by more than 2 points. This catches a retrain that fixes code but forgets
@@ -420,8 +423,7 @@ so only the pairs where they disagree matter, and a paired bootstrap of the accu
 gives a much tighter answer. Concretely:
 
 - "Better" on the gate slice: the paired test shows a gain at 90% confidence. With 500 pairs
-  this can confirm a gain of about 3 points or more, which is the size of drop that triggers a
-  retrain.
+  this can confirm a gain of about 3 points or more.
 - "Not worse" overall: fails only if the drop is over 0.5 points and the paired test confirms
   it. With 2,000 shared pairs the test can confirm losses far too small to matter, so a
   confirmed 0.2-point loss alone must not block a retrain that fixed the newest data.
@@ -446,36 +448,40 @@ judge's.
 ## 6. Monitoring and when to retrain
 
 The judge is trained on batch 1, which is mostly general and STEM. Later batches shift toward code
-and multilingual (section 4.4), so the judge sees data it was not trained on and its accuracy
-drops.
+and multilingual (section 4.4), so the judge serves traffic unlike its training data.
 
-There are two ways to notice that drop:
+There are two ways to notice this:
 
-- **Accuracy threshold.** Score the new batch with the current judge and compare its picks with
-  the human labels. If accuracy falls below a threshold, retrain. This measures exactly what we
-  care about, but it needs labels. In real deployments labels arrive late or never; in our replay
-  every batch comes with labels, so we can use it.
-- **Drift score.** Compare the new batch with the training data without any labels: the mix of
-  domains and languages, prompt lengths, and the distribution of the judge's own scores. A
-  statistical test (Evidently computes these) turns the difference into a score. It is available
-  immediately, but it measures change, not harm: a shift that does not hurt accuracy still raises
-  it, and a harmful shift that the chosen features miss does not.
+- **Drift score.** Compare the new traffic with the training data without any labels: the mix of
+  domains and languages, prompt lengths, and the distribution of the judge's own scores. It is
+  available immediately, but it measures change, not harm.
+- **Accuracy.** Score the new batch with the current judge and compare its picks with the human
+  labels. This measures exactly what we care about, but it needs labels, which in real
+  deployments arrive late or never. In our replay every batch comes with labels.
 
-We use both. Every batch gets a drift report, shown in Grafana and alerted on as an early warning.
-The retrain decision is made by accuracy: retrain when accuracy on the new batch is more than
-3 points below the deployed judge's **reference accuracy**. This shows the label-free signal a
-real system would rely on, while keeping the trigger reliable for the demo.
+The plan was for accuracy to decide and drift to warn. Stage 1 showed that this cannot work here:
+the drift does not lower accuracy (section 4.4), so an accuracy trigger would never fire. So:
 
-**Reference accuracy** is the deployed judge's accuracy on the gate slices of the batches it was
-trained on (section 4.3): data it never trained on, but with the same mix as its training data.
-It answers "how good was this judge on the kind of traffic it was built for?". We do not use the
-fixed evaluation set as the reference, because its mix is different: it is 42% code and
-multilingual, which the first judge never saw, so that number would already be low and the
-trigger might never fire.
+- **Drift triggers the retrain.** Retrain when the domain mix of the new traffic has moved at
+  least **0.30** from the serving judge's training mix. The measure is the total variation
+  distance between the two mixes: the share of traffic that would have to change domain to make
+  them equal (0 = same mix, 1 = nothing in common). With our batch schedule this retrains three
+  times, after batches 3, 5 and 7.
+- **The gate decides whether the retrain ships** (section 5). A retrained judge is deployed only
+  if it is provably better on the new data and no worse elsewhere. So the trigger can afford to
+  be generous: a retrain that does not help is simply not deployed.
+- **Accuracy is reported, and is a safety net.** Every batch's accuracy, overall and per domain,
+  is logged and shown in Grafana. If it ever falls more than 3 points below the deployed judge's
+  **reference accuracy**, a retrain starts even without a large mix shift.
 
-Both numbers are measured on a few thousand pairs, so each is only accurate to about ±2 points.
-The 3-point threshold is a starting value; we set the final one after stage 1 shows how large the
-real drop is.
+This is also how a real system would work: the label-free signal decides when to act, and the
+labelled evaluation in the gate decides whether the result is good enough.
+
+**Training mix** and **reference accuracy** both describe the data a judge was trained on: the
+latest batches in full plus a sample of older ones (see "What a retrain trains on" below). The
+drift reference is replayed traffic from the held-out prompts of those batches, weighted the same
+way. Reference accuracy is the judge's accuracy on their gate slices (section 4.3): data it never
+trained on, but with the same mix as its training data.
 
 ### What we monitor
 
@@ -489,8 +495,8 @@ different questions.
 | **When it is available** | Immediately, on every request. | Later, once per batch. |
 | **Needs labels?** | No | Yes |
 | **What we measure** | System health and drift score (below). | Accuracy of the current judge against the human labels. |
-| **What it answers** | Is the service healthy? Is the traffic different from what the judge was trained on? | Did the judge actually get worse? |
-| **What it decides** | Rollback to the previous judge (health). Early warning in Grafana (drift). | Whether to retrain. |
+| **What it answers** | Is the service healthy? Is the traffic different from what the judge was trained on? | Did the judge get worse? Is a new judge better? |
+| **What it decides** | Rollback to the previous judge (health). Whether to retrain (domain-mix shift). | Whether a retrained judge ships (the gate). Retrain as a safety net if accuracy drops. |
 
 This mirrors a real system, where user traffic is visible right away and human labels come in
 much later, if at all.
@@ -523,9 +529,15 @@ judge was trained on, so drift is always measured against the judge that is serv
 part of each batch still carries the true domain and language, but only to check the classifier,
 never as a monitoring input.
 
+**The retrain trigger.** Of the drift report's measures, the predicted domain mix is the one that
+decides: when it has moved 0.30 or more from the training mix, a retrain starts. The other
+measures (prompt lengths, embeddings, scores) are shown in Grafana but do not trigger, because
+with a thousand prompts per batch their statistical tests flag even tiny shifts.
+
 **Labelled data: accuracy check.** The current judge scores each pair in the new batch, and we
-count how often it agrees with the human label, overall and per domain. If accuracy falls more
-than 3 points below the deployed judge's reference accuracy, a retrain starts.
+count how often it agrees with the human label, overall and per domain. This is reported for
+every batch; if accuracy falls more than 3 points below the deployed judge's reference accuracy,
+a retrain starts as a safety net.
 
 ### What a retrain trains on
 
@@ -543,7 +555,7 @@ it fast. The sample of older data stops the judge from forgetting domains it alr
 | Demo format | One cycle live, the full eight-batch run as a recording. | A full replay takes hours. |
 | Data subset | `preference` only. | The other subsets are for other kinds of training. |
 | Tracking and data storage | MLflow self-hosted on a small always-on GCP VM (`qj-mlflow`), with artifacts in a Cloud Storage bucket. DVC data in the same bucket. Replaces DagsHub. | DagsHub refused the sign-up. Self-hosting needs no extra account; the cost is that teammates need access to the GCP project to browse runs. |
-| Retrain trigger | Accuracy decides: retrain when a new batch is more than 3 points below the deployed judge's reference accuracy (held-out data with its training mix). The drift score warns. | See section 6. The threshold is a starting value, fixed after stage 1. |
+| Retrain trigger | Drift decides: retrain when the predicted domain mix has moved 0.30 or more (total variation distance) from the deployed judge's training mix. Accuracy is reported, and retrains as a safety net if it drops more than 3 points. The gate decides whether a retrain ships. | Stage 1 showed drift does not lower accuracy here, so an accuracy trigger would never fire. 0.30 gives three retrains in the replay. See section 6. |
 | Retrain data | Latest batches plus a sample of older data, capped, warm-started. | See section 6. |
 | Gate rule | Part 1: the new FP16 judge must beat the deployed judge on the newest batch's 500-pair gate slice, not be more than 0.5 points worse on the fixed evaluation set (no domain down more than 2 points), and beat the simple baselines. Part 2: ship the cheapest version within 1 point of the new FP16 (2 points per domain) and not slower; it must also pass part 1. Every comparison is a paired test. | Checking against the deployed judge stops a worse retrain from shipping. Per-domain checks stop a model that is fine on average but broken on one domain. See section 5, "The gate". |
 | Canary | None. The judge is swapped in one step; the previous version is kept for one-command rollback. | Simpler. The gate's comparison with the deployed judge does most of what a canary would. |
@@ -559,8 +571,6 @@ it fast. The sample of older data stops the judge from forgetting domains it alr
 
 - The exact due date and any course checkpoints.
 - The maximum input length and the final drift batch schedule (both set by the EDA).
-- How a failed accuracy check starts a retrain: for example, the monitor calls a GitHub Actions
-  workflow, which runs the tests, starts the pipeline VM and runs the training container on it.
 - Quantization details, to be discussed separately:
   - How latency is timed fairly across FP16, INT8 and INT4.
   - Whether table 3 also varies the judge version. As planned it only varies N, so it does not
@@ -614,9 +624,9 @@ Then:
 
 ### Stage 3: close the loop and measure
 
-- Load generator replays each batch's prompts; its labels then trigger the accuracy check, and a
-  failed check triggers the pipeline automatically.
-- Full replay of all eight batches run and recorded: batches arrive, accuracy drops, retrain,
+- Load generator replays each batch's prompts; a large enough shift in their domain mix triggers
+  the pipeline automatically, and the batch's labels feed the accuracy check.
+- Full replay of all eight batches run and recorded: batches arrive, drift is detected, retrain,
   gate, deploy. One cycle rehearsed for showing live.
 - Best-of-N evaluation for N = 1, 2, 4, 8 with the offline judge (table 3).
 - README, final tables, presentation, demo rehearsal.
@@ -627,7 +637,7 @@ Then:
 
 | Risk | What we do about it |
 | --- | --- |
-| The drift does not hurt the judge enough to trigger a retrain, so the loop never runs | First check in stage 1. If the drop is small, make the batch schedule harsher and set the threshold from the measured drop. |
+| The drift does not hurt the judge enough to trigger a retrain, so the loop never runs | **Happened** (stage 1: accuracy rises with drift). The trigger is now the domain-mix shift, and the gate decides whether a retrain ships. New risk: retraining may not improve the new domains much, so retrains get rejected by the gate; that is still a valid demo of the gate, and the per-domain numbers show it. |
 | vLLM cannot serve a quantized scoring model, or it is not faster | First check in stage 1. Fall back to Qwen2.5-1.5B; failing that, serve the judge outside vLLM and report memory savings instead of speed. |
 | One full cycle is too slow to show | Measure it in stage 2; show one cycle live and the full run as a recording. |
 | The judge is late and blocks other parts | Placeholder judge and agreed interfaces in stage 1. |
@@ -665,7 +675,8 @@ Then:
 | Final test set | 2,000 pairs (500 per domain). Never seen by training or the gate; used for tables 1 and 2. |
 | Gate slice | 500 pairs held out of each batch (1,000 for batch 1). Used by the gate and for reference accuracy. |
 | Offline judge, loop judge | The judge trained once on the full replay pool (for the tables), and the judges the live loop retrains batch by batch (for the demo). |
-| Accuracy check | How often the deployed judge agrees with the human labels on a new batch. Decides retraining. |
+| Accuracy check | How often the deployed judge agrees with the human labels on a new batch. Reported every batch; retrains as a safety net if it drops more than 3 points. |
+| Mix shift | How far the predicted domain mix of new traffic has moved from the judge's training mix (total variation distance, 0 to 1). Retrain at 0.30. |
 | Reference accuracy | The deployed judge's accuracy on held-out data with the same mix as its training data. The accuracy check is compared with it. |
 | Drift, drift score | A change in the incoming data compared with the training data, and a label-free number measuring it. |
 | The gate | The checks a new judge must pass before it ships (section 5). |

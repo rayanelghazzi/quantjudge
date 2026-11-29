@@ -179,9 +179,9 @@ loop = dashboard(
         ),
         panel(
             4,
-            "Retrain below",
+            "Retrain at mix shift",
             "stat",
-            [q("qj_loop_retrain_below", instant=True)],
+            [q("qj_loop_mix_shift_threshold", instant=True)],
             12,
             0,
             w=4,
@@ -199,13 +199,44 @@ loop = dashboard(
             h=4,
         ),
         panel(
-            6,
-            "Serving judge's accuracy on each batch (retrain when it falls below the line)",
+            10,
+            "Domain-mix shift from the judge's training mix (retrain at the threshold)",
             "bargauge",
-            [q("qj_loop_batch_accuracy", "batch {{batch}}", instant=True)],
+            [q("qj_loop_mix_shift", "batch {{batch}}", instant=True)],
             0,
             4,
-            w=24,
+            w=12,
+            h=8,
+            extra={
+                "options": {
+                    "orientation": "vertical",
+                    "displayMode": "basic",
+                    "reduceOptions": {"calcs": ["lastNotNull"]},
+                },
+                "fieldConfig": {
+                    "defaults": {
+                        "min": 0,
+                        "max": 0.6,
+                        "thresholds": {
+                            "mode": "absolute",
+                            "steps": [
+                                {"color": "green", "value": None},
+                                {"color": "red", "value": 0.30},
+                            ],
+                        },
+                    },
+                    "overrides": [],
+                },
+            },
+        ),
+        panel(
+            6,
+            "Serving judge's accuracy on each batch (safety net: retrain if it drops 3 points)",
+            "bargauge",
+            [q("qj_loop_batch_accuracy", "batch {{batch}}", instant=True)],
+            12,
+            4,
+            w=12,
             h=8,
             unit="percentunit",
             extra={

@@ -93,6 +93,13 @@ def embedding_drift(reference: np.ndarray, current: np.ndarray, seed: int = 0) -
     return float(np.mean(scores))
 
 
+def mix_shift(reference: dict[str, float], current: dict[str, float]) -> float:
+    """How much of the traffic changed kind: total variation distance between two domain mixes
+    (0 = same mix, 1 = no domain in common). This is the retrain trigger (PLAN.md section 6)."""
+    keys = set(reference) | set(current)
+    return 0.5 * sum(abs(reference.get(k, 0.0) - current.get(k, 0.0)) for k in keys)
+
+
 def drift_report(
     reference_log: pd.DataFrame, current_log: pd.DataFrame, html_path: Path | None = None
 ) -> dict[str, Any]:
@@ -102,6 +109,9 @@ def drift_report(
         "reference": reference_log["domain"].value_counts(normalize=True).round(3).to_dict(),
         "current": current_log["domain"].value_counts(normalize=True).round(3).to_dict(),
     }
+    report["mix_shift"] = mix_shift(
+        report["domain_mix"]["reference"], report["domain_mix"]["current"]
+    )
     has_emb = "embedding" in reference_log and "embedding" in current_log
     if (
         has_emb

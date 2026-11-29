@@ -21,6 +21,8 @@ BATCH = Gauge("qj_loop_batch", "Batch the controller is on")
 ACCURACY = Gauge("qj_loop_batch_accuracy", "Serving judge's accuracy on a batch", ["batch"])
 REFERENCE = Gauge("qj_loop_reference_accuracy", "Reference accuracy of the serving judge")
 THRESHOLD = Gauge("qj_loop_retrain_below", "Accuracy below which a retrain starts")
+MIX_SHIFT = Gauge("qj_loop_mix_shift", "Domain-mix shift from the training mix", ["batch"])
+MIX_SHIFT_THRESHOLD = Gauge("qj_loop_mix_shift_threshold", "Mix shift at which a retrain starts")
 DRIFT_SHARE = Gauge("qj_loop_drift_share", "Share of drifted features", ["batch"])
 EMB_AUC = Gauge("qj_loop_embedding_auc", "Embedding drift AUC (0.5 = no drift)", ["batch"])
 DOMAIN_SHARE = Gauge(
@@ -45,6 +47,8 @@ def on_event(event: dict[str, Any]) -> None:
             - event.get("threshold", params()["retrain"]["accuracy_drop_threshold"])
         )
     elif kind == "drift":
+        MIX_SHIFT.labels(batch=batch).set(event["mix_shift"])
+        MIX_SHIFT_THRESHOLD.set(event["mix_shift_threshold"])
         DRIFT_SHARE.labels(batch=batch).set(event["drift_share"])
         if event.get("embedding_auc") is not None:
             EMB_AUC.labels(batch=batch).set(event["embedding_auc"])
@@ -69,7 +73,9 @@ def log_batch(k: int, report: dict[str, Any]) -> None:
                 "accuracy": acc["accuracy"],
                 "reference_accuracy": acc["reference_accuracy"],
                 "drop": acc["drop"],
-                "retrain": float(acc["retrain"]),
+                "accuracy_trigger": float(acc["retrain"]),
+                "mix_shift": drift["mix_shift"],
+                "retrained": int(bool(report["retrain_reasons"])),
                 "drift_share": drift["drift_share"],
                 **({"embedding_auc": drift["embedding_auc"]} if drift["embedding_auc"] else {}),
                 **{f"accuracy_{d}": v for d, v in acc["per_domain"].items()},
@@ -138,7 +144,11 @@ def build(state_path: Path, end_batch: int) -> Controller:
         on_event=on_event,
     )
     cfg = ControllerConfig(
-        end_batch=end_batch, accuracy_threshold=p["retrain"]["accuracy_drop_threshold"]
+        end_batch=end_batch,
+        mix_shift_threshold=p["retrain"]["mix_shift_threshold"],
+        accuracy_threshold=p["retrain"]["accuracy_drop_threshold"],
+        latest_batches=p["retrain"]["latest_batches"],
+        older_sample_fraction=p["retrain"]["older_sample_fraction"],
     )
     return Controller(deps, cfg, state_path)
 

@@ -1,0 +1,106 @@
+{
+  "written_at": "2026-11-28T23:18:56Z",
+  "A": {
+    "precisions": {
+      "fp16": {
+        "accuracy": 0.721,
+        "winner_agreement_with_transformers_fp16": 0.984
+      },
+      "int8": {
+        "accuracy": 0.712,
+        "winner_agreement_with_transformers_fp16": 0.933
+      },
+      "int4": {
+        "accuracy": 0.695,
+        "winner_agreement_with_transformers_fp16": 0.936
+      }
+    },
+    "token_match": 1.0,
+    "passed": false
+  },
+  "B": {
+    "fp16": {
+      "concurrency_1": {
+        "requests": 150,
+        "candidates": 8,
+        "concurrency": 1,
+        "p50_s": 0.2410900100001072,
+        "p95_s": 0.4219577452500971,
+        "requests_per_s": 4.146797643304879
+      },
+      "concurrency_8": {
+        "requests": 150,
+        "candidates": 8,
+        "concurrency": 8,
+        "p50_s": 1.92303631950017,
+        "p95_s": 2.36198032419984,
+        "requests_per_s": 4.655200950897281
+      }
+    },
+    "int8": {
+      "concurrency_1": {
+        "requests": 150,
+        "candidates": 8,
+        "concurrency": 1,
+        "p50_s": 0.17987638449994847,
+        "p95_s": 0.3186788794500215,
+        "requests_per_s": 5.455613933558629
+      },
+      "concurrency_8": {
+        "requests": 150,
+        "candidates": 8,
+        "concurrency": 8,
+        "p50_s": 1.3687614284999654,
+        "p95_s": 1.7041009979499677,
+        "requests_per_s": 6.413357798813397
+      }
+    },
+    "int4": {
+      "concurrency_1": {
+        "requests": 150,
+        "candidates": 8,
+        "concurrency": 1,
+        "p50_s": 0.21826106899993647,
+        "p95_s": 0.39529297730000507,
+        "requests_per_s": 4.537862993290196
+      },
+      "concurrency_8": {
+        "requests": 150,
+        "candidates": 8,
+        "concurrency": 8,
+        "p50_s": 1.7411478025001088,
+        "p95_s": 2.1520501066997895,
+        "requests_per_s": 5.110736884285202
+      }
+    }
+  },
+  "C": {
+    "reference_accuracy": 0.696,
+    "seen_domains_accuracy": 0.673,
+    "unseen_domains_accuracy": 0.752,
+    "domain_gap": -0.07899999999999996,
+    "batches_that_would_trigger": [],
+    "passed": false,
+    "eval_by_domain": {
+      "all": 0.7125,
+      "general": 0.686,
+      "stem": 0.66,
+      "code": 0.724,
+      "multilingual": 0.78
+    },
+    "accuracy_by_batch": {
+      "2": 0.7090505274847307,
+      "3": 0.7127777777777777,
+      "4": 0.7027777777777777,
+      "5": 0.7186111111111111,
+      "6": 0.7155555555555555,
+      "7": 0.7155555555555555,
+      "8": 0.7304275402554137
+    }
+  },
+  "train_metrics": {
+    "reused": true
+  },
+  "vllm_image": "vllm/vllm-openai:v0.34.0",
+  "endpoint": "classify"
+}
