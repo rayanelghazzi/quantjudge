@@ -15,6 +15,7 @@ from typing import Any
 
 import pandas as pd
 
+from quantjudge.formatting import render
 from quantjudge.train.data import to_text_dataset
 
 
@@ -81,6 +82,63 @@ def build_model(
     return get_peft_model(base, lora)
 
 
+def fits_without_checkpointing(
+    model: Any, tokenizer: Any, pairs: pd.DataFrame, cfg: TrainConfig, headroom: float = 0.9
+) -> bool:
+    """Run one training micro-batch made of the longest pair, without gradient checkpointing,
+    and report whether it fits in GPU memory with some headroom. Checkpointing recomputes
+    activations (about 30% slower), so it is only switched on when this fails."""
+    import torch
+
+    try:
+        # The longest pair by characters, among the 20 longest by a cheap estimate.
+        chars = pairs["prompt"].map(str).str.len() + pairs[["chosen", "rejected"]].map(len).max(1)
+        rows = [pairs.index.get_loc(i) for i in chars.nlargest(20).index]
+        texts = {
+            i: [
+                render(pairs["prompt"].iloc[i], pairs[c].iloc[i], tokenizer)
+                for c in ("chosen", "rejected")
+            ]
+            for i in rows
+        }
+        longest = max(rows, key=lambda i: max(map(len, texts[i])))
+        batch = tokenizer(
+            texts[longest] * cfg.per_device_batch,
+            add_special_tokens=False,
+            truncation=True,
+            max_length=cfg.max_length,
+            padding=True,
+            return_tensors="pt",
+        ).to("cuda")
+    except Exception as err:  # never let the probe itself break training
+        print(f"memory probe could not run ({err}) -> gradient checkpointing on")
+        return False
+    model.to("cuda").train()
+    torch.cuda.empty_cache()
+    torch.cuda.reset_peak_memory_stats()
+    try:
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            out = model(**batch).logits
+        out.float().sum().backward()
+        peak = torch.cuda.max_memory_allocated()
+        total = torch.cuda.get_device_properties(0).total_memory
+        ok = peak < headroom * total
+        print(
+            f"memory probe: {batch['input_ids'].shape[1]} tokens, peak {peak / 1e9:.1f} GB "
+            f"of {total / 1e9:.1f} GB -> gradient checkpointing {'off' if ok else 'on'}"
+        )
+    except torch.OutOfMemoryError:
+        print("memory probe: out of memory -> gradient checkpointing on")
+        ok = False
+    except Exception as err:
+        print(f"memory probe failed ({err}) -> gradient checkpointing on")
+        ok = False
+    finally:
+        model.zero_grad(set_to_none=True)
+        torch.cuda.empty_cache()
+    return ok
+
+
 def train(
     train_pairs: pd.DataFrame,
     early_stop_pairs: pd.DataFrame,
@@ -100,6 +158,13 @@ def train(
         tokenizer.pad_token = tokenizer.eos_token
     model = build_model(base_model, tokenizer, cfg, warm_start_adapter)
     on_gpu = torch.cuda.is_available()
+    checkpointing = cfg.gradient_checkpointing
+    if (
+        on_gpu
+        and not checkpointing
+        and not fits_without_checkpointing(model, tokenizer, train_pairs, cfg)
+    ):
+        checkpointing = True
 
     args = RewardConfig(
         output_dir=str(out_dir / "checkpoints"),
@@ -114,7 +179,7 @@ def train(
         center_rewards_coefficient=cfg.center_rewards_coefficient,
         bf16=on_gpu,
         use_cpu=not on_gpu,
-        gradient_checkpointing=cfg.gradient_checkpointing,
+        gradient_checkpointing=checkpointing,
         gradient_checkpointing_kwargs={"use_reentrant": False},
         eval_strategy="steps",
         eval_steps=cfg.eval_every_steps,
@@ -154,6 +219,7 @@ def train(
         "train_loss": output.training_loss,
         **{k: v for k, v in final_eval.items() if isinstance(v, int | float)},
         "warm_start": warm_start_adapter is not None,
+        "gradient_checkpointing": checkpointing,
         "config": asdict(cfg),
     }
     (out_dir / "train_metrics.json").write_text(json.dumps(metrics, indent=2, default=str) + "\n")

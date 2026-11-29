@@ -43,10 +43,11 @@ train:
   lora_dropout: 0.05
   learning_rate: 1.0e-4
   epochs: 1
-  per_device_batch: 2
-  grad_accumulation: 8        # 16 pairs per optimizer step
+  per_device_batch: 1         # one pair per micro-batch: chosen and rejected share a prompt, so
+  grad_accumulation: 16       #   little padding; still 16 pairs per optimizer step
+  gradient_checkpointing: false  # ~30% faster; switched on if a probe of the longest pair OOMs
   warmup: 0.03                # share of steps
-  eval_every_steps: 50
+  eval_every_steps: 100
   early_stopping_patience: 3  # evaluations without improvement
   center_rewards_coefficient: 0.01
   offline_early_stop_pairs: 500

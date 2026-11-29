@@ -7,6 +7,7 @@ test set, next to the simple baselines and an upper-bound reward model. Writes
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -49,20 +50,29 @@ def run_offline(
     upper_bound = upper_bound if upper_bound is not None else p["models"]["upper_bound_judge"]
 
     data = offline_training_data(pool, p["train"]["offline_early_stop_pairs"], p["data"]["seed"])
-    trained = train_fn(
-        data.train,
-        data.early_stop,
-        work,
-        base_model=p["models"]["judge_base"],
-        cfg=TrainConfig.from_params(p),
-    )
-    free_gpu()
+    if (work / "merged" / "tokenizer_config.json").exists():
+        # A previous run finished training (the tokenizer is saved last); reuse it after a crash.
+        metrics_file = work / "train_metrics.json"
+        metrics = json.loads(metrics_file.read_text()) if metrics_file.exists() else {}
+        trained = TrainResult(work / "adapter", work / "merged", {**metrics, "reused": True})
+    else:
+        trained = train_fn(
+            data.train,
+            data.early_stop,
+            work,
+            base_model=p["models"]["judge_base"],
+            cfg=TrainConfig.from_params(p),
+        )
+        free_gpu()
 
     model_dirs: dict[str, Path] = {"fp16": trained.merged_dir}
     calib = calibration_texts(
         data.train, env.tokenizer, p["quantize"]["calibration_samples"], p["data"]["seed"]
     )
     for precision in PRECISIONS:
+        if (work / precision / ".quantized").exists():
+            model_dirs[precision] = work / precision
+            continue
         model_dirs[precision] = quantize_fn(
             trained.merged_dir,
             work / precision,
@@ -71,6 +81,7 @@ def run_offline(
             max_length=p["quantize"]["calibration_max_length"],
             smoothquant_strength=p["quantize"]["smoothquant_strength"],
         )
+        Path(model_dirs[precision], ".quantized").touch()
         free_gpu()
 
     scored: dict[str, pd.DataFrame] = {
