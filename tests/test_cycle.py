@@ -69,3 +69,37 @@ def test_reference_accuracy_is_recorded_on_the_registered_version(env):
     assert 0.6 < champ.reference_accuracy < 0.8
     assert champ.batches == [1]
     assert np.isclose(out["accuracy"]["fp16_eval_accuracy"], 0.7, atol=0.06)
+
+
+def test_forced_gate_test_trains_on_few_pairs_and_never_deploys(env):
+    batches = {k: make_batch(k) for k in (1, 2)}
+    eval_set = make_pairs("eval", 800)
+    loader = batches.__getitem__
+    first = run_cycle(
+        1,
+        env,
+        train_fn=fake_train(0.70),
+        quantize_fn=fake_quantize({"int8": 0.0, "int4": 0.0}),
+        loader=loader,
+        eval_set=eval_set,
+    )
+    seen = {}
+
+    def tiny_train(train, early, out_dir, **kw):
+        seen.update(pairs=len(train), warm=kw.get("warm_start_adapter"))
+        return fake_train(0.5)(train, early, out_dir, **kw)
+
+    forced = run_cycle(
+        2,
+        env,
+        train_fn=tiny_train,
+        quantize_fn=fake_quantize({"int8": 0.0, "int4": 0.0}),
+        loader=loader,
+        eval_set=eval_set,
+        max_train_pairs=50,
+    )
+    assert seen == {"pairs": 50, "warm": None}
+    assert forced["status"] == "rejected" and not forced["part1"]["passed"]
+    assert env.registry.champion().version == first["version"]
+    assert results.read(env.bucket, "cycle-2-forced")["forced_gate_test"] is True
+    assert results.read(env.bucket, "cycle-2") is None

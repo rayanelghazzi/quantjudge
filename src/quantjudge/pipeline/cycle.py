@@ -11,6 +11,7 @@ Batch 1 has no champion to compare with, so its judge only has to pass the floor
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -79,10 +80,15 @@ def run_cycle(
     quantize_fn: Callable[..., Path],
     loader=load_batch,
     eval_set: pd.DataFrame | None = None,
+    max_train_pairs: int | None = None,
 ) -> dict[str, Any]:
+    """`max_train_pairs` is the forced gate-failure test (phase 7): train from scratch on that
+    many pairs. Such a run never deploys, and writes `results/cycle-<k>-forced.json`."""
     p = env.params
     mlflow = env.registry.mlflow
-    work = env.work / f"cycle-{k}"
+    forced = max_train_pairs is not None
+    tag = f"cycle-{k}-forced" if forced else f"cycle-{k}"
+    work = env.work / tag
     champion = env.registry.champion() if k > 1 else None
 
     data = loop_training_data(
@@ -93,8 +99,12 @@ def run_cycle(
         seed=p["data"]["seed"],
         loader=loader,
     )
+    if forced:
+        data = dataclasses.replace(
+            data, train=data.train.sample(n=max_train_pairs, random_state=p["data"]["seed"])
+        )
     warm = None
-    if champion is not None:
+    if champion is not None and not forced:
         warm = env.registry.download(champion.adapter_uri, work / "champion-adapter")
 
     trained = train_fn(
@@ -136,6 +146,7 @@ def run_cycle(
     )
     report: dict[str, Any] = {
         "cycle": k,
+        "forced_gate_test": forced,
         "batches": data.batches,
         "training": data.describe(),
         "train_metrics": {kk: v for kk, v in trained.metrics.items() if kk != "config"},
@@ -193,7 +204,7 @@ def run_cycle(
     report["latency_p50_s"] = {n: s.latency.p50_s for n, s in candidates.items() if s.latency}
 
     mlflow.set_experiment("loop")
-    with mlflow.start_run(run_name=f"cycle-{k}") as run:
+    with mlflow.start_run(run_name=tag) as run:
         mlflow.log_params(
             {
                 "cycle": k,
@@ -208,7 +219,9 @@ def run_cycle(
         mlflow.log_dict(report, "gate_report.json")
         mlflow.log_artifacts(str(trained.adapter_dir), artifact_path="adapter")
         status = "rejected"
-        if d2 is not None:
+        if d2 is not None and forced:
+            status = "passed-not-deployed"
+        elif d2 is not None:
             chosen = d2.chosen
             mlflow.log_artifacts(str(model_dirs[chosen]), artifact_path="model")
             ref_acc = float(candidates[chosen].reference["correct"].mean())
@@ -226,5 +239,5 @@ def run_cycle(
         mlflow.set_tag("status", status)
         report |= {"status": status, "run_id": run.info.run_id}
 
-    results.write(env.bucket, f"cycle-{k}", report)
+    results.write(env.bucket, tag, report)
     return report

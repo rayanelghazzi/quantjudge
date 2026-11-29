@@ -48,13 +48,15 @@ def pull_data(targets: tuple[str, ...] = ("split", "batches")) -> None:
     dvc("pull", *targets)
 
 
-def cycle(k: int) -> dict[str, Any]:
+def cycle(k: int, max_train_pairs: int | None = None) -> dict[str, Any]:
     from quantjudge.pipeline.cycle import run_cycle
     from quantjudge.quantize.recipes import quantize
     from quantjudge.train.reward import train
 
     pull_data()
-    return run_cycle(k, real_env(), train_fn=train, quantize_fn=quantize)
+    return run_cycle(
+        k, real_env(), train_fn=train, quantize_fn=quantize, max_train_pairs=max_train_pairs
+    )
 
 
 def offline() -> dict[str, Any]:
@@ -71,7 +73,29 @@ def bestofn() -> dict[str, Any]:
 
     pull_data(("split",))
     env = real_env()
-    return run_bestofn(env, generate_fn=vllm_generate_fn(env.params))
+    return run_bestofn(env, generate_fn=vllm_generate_fn(env.params), judges=offline_judges(env))
+
+
+def offline_judges(env: JobEnv) -> dict[str, str]:
+    """The phase 5 judge's three versions: on this VM's disk, or else from its MLflow run."""
+    from quantjudge.runtime import results
+
+    local = {"fp16": "merged", "int8": "int8", "int4": "int4"}
+    out = {}
+    run_id = (results.read(env.bucket, "offline") or {}).get("run_id")
+    for precision, sub in local.items():
+        here = env.work / "offline" / sub
+        if (here / "config.json").exists():
+            out[precision] = str(here)
+            continue
+        if not run_id:
+            raise FileNotFoundError("no offline judge on disk and no offline run in MLflow")
+        dest = env.work / "offline-mlflow"
+        env.registry.mlflow.artifacts.download_artifacts(
+            run_id=run_id, artifact_path=precision, dst_path=str(dest)
+        )
+        out[precision] = str(dest / precision)
+    return out
 
 
 def feasibility() -> dict[str, Any]:

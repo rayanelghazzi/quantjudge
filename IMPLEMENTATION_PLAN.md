@@ -530,7 +530,7 @@ Updated 2026-11-29.
 | 1, 2 | Done. |
 | 3 | Done; see [reports/feasibility.md](reports/feasibility.md). A and B pass; C showed drift does not lower accuracy, so the trigger changed (PLAN.md section 6). |
 | 4 | Code done and tested on CPU: training (tiny Qwen3 end to end, warm start, merge), gate, scoring, judges. TRL's training tokens match plain tokenization of `render()` on real pairs. |
-| 5 | Done; see [reports/tables.md](reports/tables.md). FP16 judge 73.8% on the final test set (Skywork upper bound 74.9%, longer-answer baseline 58.2%); INT8 +0.1 points, INT4 −0.9 points. MLflow run `c46927451d2f4f2899bd676dcacce8ec` holds the metrics and report; the model weights are on `qj-pipeline`'s disk and get logged when it next starts (no L4 was free). |
+| 5 | Done; see [reports/tables.md](reports/tables.md). FP16 judge 73.8% on the final test set (Skywork upper bound 74.9%, longer-answer baseline 58.2%); INT8 +0.1 points, INT4 −0.9 points. MLflow run `2845835f924943379eadf05dd0ade3ba` holds the metrics, report, adapter and all three model versions. |
 | 7 | Code done and tested with stand-ins: offline job, retrain cycle, registry, VM runner, retrain workflow. Quantization recipes verified on a tiny model and on the real judge (phase 3). |
 | 6 | Code done and tested: API, request log, metrics, compose stack, Grafana dashboards, judge swap. |
 | 8 | Code done and tested in a simulated world: drift report, mix-shift trigger, accuracy safety net, load generator, controller loop and its resume. |

@@ -4,6 +4,7 @@ from contextlib import contextmanager
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from quantjudge.config import DOMAINS
 from quantjudge.pipeline.bestofn import bon_table, picks, run_bestofn
@@ -103,5 +104,6 @@ def test_table_3_and_figure_render(tmp_path):
     cost = {"by_n": {"1": {"p50_s": 1, "p95_s": 2, "gpu_s": 1, "usd_per_1000": 0.2}}}
     md = bestofn_table(report, cost=cost)
     assert "## Table 3" in md and "INT4 W4A16" in md and "$0.200" in md
+    pytest.importorskip("matplotlib")  # in the analysis extra, not in CI's
     bestofn_figure(report, str(tmp_path / "bon.png"))
     assert (tmp_path / "bon.png").stat().st_size > 1000

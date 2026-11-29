@@ -1,8 +1,8 @@
 # Tables 1 and 2: the offline judge
 
 Final test set: 2,000 pairs, never used for training or gating.
-Generated from `results/offline.json` (written 2026-11-29T07:47:43Z),
-commit `d7289b0`, MLflow run `c46927451d2f4f2899bd676dcacce8ec`.
+Generated from `results/offline.json` (written 2026-11-29T18:54:42Z),
+commit `d7289b0`, MLflow run `2845835f924943379eadf05dd0ade3ba`.
 
 The judge is Qwen3-1.7B with LoRA, trained on 18,344 replay-pool pairs; early stopping on 500 held-out pairs ended training at step 1000 (epoch 0.87).
 

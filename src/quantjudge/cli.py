@@ -56,11 +56,17 @@ def _print_summary(report: dict) -> None:
 
 
 @job_app.command("cycle")
-def job_cycle(batch: Annotated[int, typer.Option(help="The batch that just arrived")]) -> None:
+def job_cycle(
+    batch: Annotated[int, typer.Option(help="The batch that just arrived")],
+    max_train_pairs: Annotated[
+        int | None,
+        typer.Option(help="Forced gate test: train from scratch on this many pairs; never deploys"),
+    ] = None,
+) -> None:
     """Retrain after a batch, gate the result, deploy it if it passes."""
     from quantjudge.pipeline import jobs
 
-    _print_summary(jobs.cycle(batch))
+    _print_summary(jobs.cycle(batch, max_train_pairs))
 
 
 @job_app.command("offline")
