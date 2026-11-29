@@ -89,7 +89,7 @@ def fake_quantize(loss: dict[str, float]):
 
 
 @contextmanager
-def fake_serve(model: str, name: str):
+def fake_serve(model: str, name: str, **kwargs):
     quality = float((Path(model) / "quality").read_text())
     judge = QualityJudge(quality, name)
     speed_file = Path(model) / "speed"

@@ -53,13 +53,13 @@ def vllm_serve_fn(params: dict[str, Any], tokenizer_for: Callable[[str], Any]) -
     manager = DockerVLLM()
 
     @contextmanager
-    def serve(model: str, name: str) -> Iterator[Judge]:
+    def serve(model: str, name: str, max_model_len: int | None = None) -> Iterator[Judge]:
         spec = VLLMSpec(
             model=str(model),
             port=8101,
             image=params["serve"]["vllm_image"],
             name=f"qj-{name}",
-            max_model_len=params["serve"]["judge_max_model_len"],
+            max_model_len=max_model_len or params["serve"]["judge_max_model_len"],
         )
         with manager.serving(spec) as url:
             yield VLLMJudge(

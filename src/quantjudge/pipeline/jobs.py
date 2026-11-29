@@ -66,6 +66,14 @@ def offline() -> dict[str, Any]:
     return run_offline(real_env(), train_fn=train, quantize_fn=quantize)
 
 
+def bestofn() -> dict[str, Any]:
+    from quantjudge.pipeline.bestofn import run_bestofn, vllm_generate_fn
+
+    pull_data(("split",))
+    env = real_env()
+    return run_bestofn(env, generate_fn=vllm_generate_fn(env.params))
+
+
 def feasibility() -> dict[str, Any]:
     from quantjudge.judge.hf_judge import HFJudge
     from quantjudge.pipeline.feasibility import run_feasibility

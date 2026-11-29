@@ -3,7 +3,7 @@
 # log and (on failure) a result file in the bucket, then shut the VM down.
 #
 # Metadata set by infra/run_job.sh (or the retrain workflow):
-#   qj-job      job name: cycle | offline | feasibility
+#   qj-job      job name: cycle | offline | feasibility | bestofn
 #   qj-args     extra arguments, e.g. "--batch 3"
 #   qj-image    pipeline image to run
 #   qj-result   result name in the bucket, e.g. cycle-3

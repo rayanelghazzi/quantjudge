@@ -71,6 +71,15 @@ def job_offline() -> None:
     _print_summary(jobs.offline())
 
 
+@job_app.command("bestofn")
+def job_bestofn() -> None:
+    """Phase 9: best-of-N quality for N = 1, 2, 4, 8 with the offline judge (table 3)."""
+    from quantjudge.pipeline import jobs
+
+    report = jobs.bestofn()
+    typer.echo(json.dumps({"prompts": report["prompts"], "run_id": report.get("run_id")}))
+
+
 @job_app.command("feasibility")
 def job_feasibility() -> None:
     """Phase 3 go/no-go checks A, B and C."""
@@ -105,7 +114,17 @@ def report_tables(
             ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
         ).stdout.strip()
     )
-    out.write_text(offline_tables(report, commit=commit, run_id=report.get("run_id")))
+    text = offline_tables(report, commit=commit, run_id=report.get("run_id"))
+    bon = results.read(source or settings().bucket, "bestofn")
+    if bon and "tables" in bon:
+        from quantjudge.report.tables import bestofn_figure, bestofn_table
+
+        cost = results.read(source or settings().bucket, "bestofn-cost")
+        text += "\n" + bestofn_table(bon, cost=cost)
+        text += "\n![Best-of-N quality by N](figures/bon.png)\n"
+        (out.parent / "figures").mkdir(parents=True, exist_ok=True)
+        bestofn_figure(bon, str(out.parent / "figures" / "bon.png"))
+    out.write_text(text)
     typer.echo(f"wrote {out}")
 
 

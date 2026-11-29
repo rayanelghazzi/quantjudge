@@ -107,3 +107,104 @@ def offline_tables(report: dict[str, Any], *, commit: str, run_id: str | None) -
         "",
     ]
     return "\n".join(out)
+
+
+def _score(x: dict[str, float]) -> str:
+    return f"{x['mean']:+.2f}"
+
+
+def bestofn_table(
+    report: dict[str, Any],
+    *,
+    judge: str = "fp16",
+    run_id: str | None = None,
+    cost: dict[str, Any] | None = None,
+) -> str:
+    """Table 3: best-of-N quality by N for one version of the offline judge."""
+    rows = report["tables"][judge]
+    out = [
+        "## Table 3: best-of-N with our judge",
+        "",
+        f"{report['prompts']} prompts, {report['candidates_per_prompt']} candidates each from "
+        f"{report['chat_model']}; quality is the score {report['reference_judge']} gives the "
+        "picked answer (higher is better; only differences mean anything). "
+        f"MLflow run `{run_id or report.get('run_id') or 'not logged'}`.",
+        "",
+        "| N | Random pick | Our pick | Reference judge's pick | Our gain (95% interval) "
+        "| Share of the possible gain |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for r in rows:
+        if r["domain"] != "all":
+            continue
+        share = r["share_of_upper_bound"]
+        out.append(
+            f"| {r['n']} | {_score(r['random'])} | {_score(r['ours'])} | {_score(r['reference'])} "
+            f"| {r['gain']['mean']:+.2f} ({r['gain']['low']:+.2f} to {r['gain']['high']:+.2f}) "
+            f"| {'—' if share is None else _pct(share)} |"
+        )
+    out += [
+        "",
+        "Our gain at N = 8 by domain, and with each version of the judge:",
+        "",
+        "| Judge | " + " | ".join(DOMAIN_LABELS[d] for d in DOMAINS) + " |",
+        "|" + " --- |" * (len(DOMAINS) + 1),
+    ]
+    for p in [x for x in PRECISION_LABELS if x in report["tables"]]:
+        by = {r["domain"]: r for r in report["tables"][p] if r["n"] == 8}
+        cells = [f"{by[d]['gain']['mean']:+.2f}" if d in by else "—" for d in DOMAINS]
+        out.append(f"| {PRECISION_LABELS[p]} | " + " | ".join(cells) + " |")
+    if cost:
+        out += [
+            "",
+            "| N | p50 latency | p95 latency | GPU-seconds per request | $ per 1,000 requests |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        for n, c in sorted(cost["by_n"].items(), key=lambda kv: int(kv[0])):
+            out.append(
+                f"| {n} | {c['p50_s']:.2f} s | {c['p95_s']:.2f} s | {c['gpu_s']:.2f} "
+                f"| ${c['usd_per_1000']:.3f} |"
+            )
+    out += [
+        "",
+        "The reference judge is a model too, so quality here means what a much larger judge "
+        "prefers, not a human verdict.",
+        "",
+    ]
+    return "\n".join(out)
+
+
+def bestofn_figure(report: dict[str, Any], path: str, judge: str = "fp16") -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    rows = [r for r in report["tables"][judge] if r["domain"] == "all"]
+    ns = [r["n"] for r in rows]
+    fig, ax = plt.subplots(figsize=(5.5, 3.6), dpi=150)
+    styles = [
+        ("reference", "Reference judge's pick", "#9aa0a6", "--"),
+        ("ours", "Our judge's pick", "#1a73e8", "-"),
+        ("random", "Random pick", "#5f6368", ":"),
+    ]
+    for key, label, color, ls in styles:
+        mean = [r[key]["mean"] for r in rows]
+        ax.plot(ns, mean, ls, marker="o", color=color, label=label, linewidth=2)
+        ax.fill_between(
+            ns,
+            [r[key]["low"] for r in rows],
+            [r[key]["high"] for r in rows],
+            color=color,
+            alpha=0.15,
+            linewidth=0,
+        )
+    ax.set_xscale("log", base=2)
+    ax.set_xticks(ns, [str(n) for n in ns])
+    ax.set_xlabel("N (candidates the judge picks from)")
+    ax.set_ylabel("Reference score of the picked answer")
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)

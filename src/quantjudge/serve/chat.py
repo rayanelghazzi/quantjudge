@@ -25,7 +25,12 @@ class VLLMChat:
         self._client = client or httpx.AsyncClient(base_url=base_url, timeout=300)
 
     async def generate(
-        self, messages: Sequence[Message], n: int, max_tokens: int, temperature: float
+        self,
+        messages: Sequence[Message],
+        n: int,
+        max_tokens: int,
+        temperature: float,
+        top_p: float = 0.95,
     ) -> list[str]:
         resp = await self._client.post(
             "/v1/chat/completions",
@@ -35,7 +40,7 @@ class VLLMChat:
                 "n": n,
                 "max_tokens": max_tokens,
                 "temperature": temperature,
-                "top_p": 0.95,
+                "top_p": top_p,
             },
         )
         resp.raise_for_status()
