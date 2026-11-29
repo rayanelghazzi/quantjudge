@@ -522,7 +522,7 @@ running.
 
 ## 3a. Status
 
-Updated 2026-11-28.
+Updated 2026-11-29.
 
 | Phase | State |
 | --- | --- |
@@ -530,10 +530,11 @@ Updated 2026-11-28.
 | 1, 2 | Done. |
 | 3 | Done; see [reports/feasibility.md](reports/feasibility.md). A and B pass; C showed drift does not lower accuracy, so the trigger changed (PLAN.md section 6). |
 | 4 | Code done and tested on CPU: training (tiny Qwen3 end to end, warm start, merge), gate, scoring, judges. TRL's training tokens match plain tokenization of `render()` on real pairs. |
-| 5, 7 | Code done and tested with stand-ins: offline job, retrain cycle, registry, VM runner, retrain workflow. Quantization recipes verified on a tiny model and on the real judge (phase 3). |
+| 5 | Done; see [reports/tables.md](reports/tables.md). FP16 judge 73.8% on the final test set (Skywork upper bound 74.9%, longer-answer baseline 58.2%); INT8 +0.1 points, INT4 −0.9 points. MLflow run `c46927451d2f4f2899bd676dcacce8ec` holds the metrics and report; the model weights are on `qj-pipeline`'s disk and get logged when it next starts (no L4 was free). |
+| 7 | Code done and tested with stand-ins: offline job, retrain cycle, registry, VM runner, retrain workflow. Quantization recipes verified on a tiny model and on the real judge (phase 3). |
 | 6 | Code done and tested: API, request log, metrics, compose stack, Grafana dashboards, judge swap. |
 | 8 | Code done and tested in a simulated world: drift report, mix-shift trigger, accuracy safety net, load generator, controller loop and its resume. |
-| 5, 9, 10, 11 | Next, on the GPU. |
+| 9, 10, 11 | Next, on the GPU. |
 
 Changes made while building:
 - Gate: "not worse than deployed" tolerates a confirmed drop of up to 0.5 points
@@ -548,6 +549,12 @@ Changes made while building:
 - The pipeline image has gcc: Triton compiles kernel launchers at run time during GPTQ.
 - Latency workloads only draw candidates that fit the judge's context (vLLM rejects longer input).
 - Retrain trigger: domain-mix shift instead of accuracy (phase 3, check C).
+- MLflow server: lists its allowed hosts (MLflow 3.18 rejects unknown Host headers) and runs
+  without its background job workers (`MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false`), which filled
+  the e2-micro's memory.
+- The offline job saves `results/offline.json` before MLflow logging and caches each model's
+  scores on disk; `run_job.sh` moves an old result to `<name>.prev.json` instead of deleting it.
+- `qj report tables` writes reports/tables.md from `results/offline.json`.
 
 ## 4. Order and dependencies
 

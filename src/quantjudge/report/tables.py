@@ -5,6 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 DOMAINS = ["all", "general", "stem", "code", "multilingual"]
+DOMAIN_LABELS = {
+    "all": "All",
+    "general": "General",
+    "stem": "STEM",
+    "code": "Code",
+    "multilingual": "Multilingual",
+}
 TABLE1_ROWS = [
     ("fp16", "Our judge (FP16)"),
     ("upper_bound", "Skywork-Reward-V2-Qwen3-1.7B (upper bound)"),
@@ -32,9 +39,7 @@ def _by_domain(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 def _accuracy_table(named_rows: list[tuple[str, list[dict[str, Any]]]]) -> list[str]:
     first = _by_domain(named_rows[0][1])
-    head = ["Judge"] + [
-        f"{d.capitalize() if d != 'all' else 'All'} (n={first[d]['n']:,})" for d in DOMAINS
-    ]
+    head = ["Judge"] + [f"{DOMAIN_LABELS[d]} (n={first[d]['n']:,})" for d in DOMAINS]
     lines = ["| " + " | ".join(head) + " |", "|" + " --- |" * len(head)]
     for label, rows in named_rows:
         by = _by_domain(rows)
@@ -97,6 +102,8 @@ def offline_tables(report: dict[str, Any], *, commit: str, run_id: str | None) -
         "",
         f"Latency: {lat['requests']} requests, each scoring {lat['candidates']} candidate answers "
         f"to one prompt, sent {lat['concurrency']} at a time on one NVIDIA L4 with vLLM.",
+        "GPU memory is not listed separately: vLLM reserves a fixed share of the GPU, and the "
+        "weights take about the size on disk.",
         "",
     ]
     return "\n".join(out)

@@ -52,8 +52,10 @@ if [[ "$(state)" != "TERMINATED" ]]; then
   exit 1
 fi
 
-# Remove any stale result so waiting cannot pick up an old one.
-gcloud storage rm "$BUCKET/results/$RESULT.json" --quiet >/dev/null 2>&1 || true
+# Move any old result aside (kept as <name>.prev.json) so waiting cannot pick it up, and a job
+# that never starts does not lose it.
+gcloud storage mv "$BUCKET/results/$RESULT.json" "$BUCKET/results/$RESULT.prev.json" \
+  >/dev/null 2>&1 || true
 gc compute instances add-metadata "$VM" --zone "$ZONE" --metadata "qj-job=$JOB,qj-args=$ARGS,\
 qj-image=$IMAGE,qj-result=$RESULT,qj-job-id=$JOB_ID,qj-bucket=$BUCKET"
 JOB_METADATA="qj-job=$JOB,qj-args=$ARGS,qj-image=$IMAGE,qj-result=$RESULT,qj-job-id=$JOB_ID,qj-bucket=$BUCKET"
