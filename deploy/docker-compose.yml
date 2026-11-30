@@ -59,7 +59,7 @@ services:
     network_mode: host
     entrypoint: ["sh", "-c"]
     command:
-      - qj data pull --target split --target batches && exec qj serve controller --state /work/controller-state.json
+      - qj data pull --target split --target batches && exec qj serve controller --state /work/controller-state.json --end-batch ${END_BATCH:-8}
     environment:
       <<: *hf
       MLFLOW_TRACKING_URI: http://qj-mlflow.us-central1-a.c.quantjudge.internal:5000

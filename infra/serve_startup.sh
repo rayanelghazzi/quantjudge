@@ -68,7 +68,7 @@ sys.exit(0 if s["events"] and s["events"][-1]["type"] == "replay_finished" else 
 PY
 then
   echo "resuming the replay"
-  docker compose --profile replay up -d controller
+  END_BATCH=$(cat /work/replay-active) docker compose --profile replay up -d controller
 fi
 
 # Idle shutdown: stop the VM after 60 minutes without requests, unless a replay is running.
