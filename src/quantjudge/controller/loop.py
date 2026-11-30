@@ -11,6 +11,11 @@ For each batch k:
   5. if a new champion appeared: swap it in and rebuild the reference traffic.
 
 All state lives in a JSON file, so a restarted controller resumes where it stopped.
+
+With one GPU (the project's quota), serving pauses during a retrain: the retrain workflow stops
+this VM, runs the cycle on the pipeline VM, then starts this VM again. The retrain in progress is
+saved in the state (`pending`), so the restarted controller waits for that cycle's result and
+finishes the batch instead of replaying it.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +43,8 @@ class ControllerConfig:
     accuracy_threshold: float = 0.03
     latest_batches: int = 2
     older_sample_fraction: float = 0.30
-    retrain_timeout_s: float = 3 * 3600
+    # Up to ~2 h waiting for an L4, the ~3 h cycle, and restarting this VM afterwards.
+    retrain_timeout_s: float = 6 * 3600
     poll_s: float = 60
 
 
@@ -63,6 +70,9 @@ class State:
     next_batch: int = 2
     served_version: int | None = None
     reference_tag: str | None = None
+    # A retrain that was requested and has not finished: {"batch", "requested_at", "dispatched",
+    # "report"} (the batch's report so far; None for the first cycle).
+    pending: dict[str, Any] | None = None
     events: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
@@ -94,19 +104,36 @@ class Controller:
 
     # -- steps ------------------------------------------------------------------------------------
 
-    def wait_for_cycle(self, batch: int) -> dict:
-        deadline = self.deps.now() + self.cfg.retrain_timeout_s
+    def wait_for_cycle(self, batch: int, requested_at: float | None = None) -> dict:
+        """The cycle's result, ignoring one written before this retrain was requested (an
+        earlier manual run of the same batch leaves `results/cycle-k.json` behind)."""
+        start = self.deps.now()
+        deadline = start + self.cfg.retrain_timeout_s
         while self.deps.now() < deadline:
             result = self.deps.read_result(f"cycle-{batch}")
-            if result is not None:
+            if result is not None and _written_after(result, requested_at):
                 return result
             self.deps.sleep(self.cfg.poll_s)
         raise TimeoutError(f"no result for cycle {batch} after {self.cfg.retrain_timeout_s:.0f}s")
 
-    def retrain(self, batch: int) -> dict:
-        self._event("retrain_requested", batch=batch)
-        self.deps.dispatch(batch)
-        result = self.wait_for_cycle(batch)
+    def retrain(self, batch: int, report: dict[str, Any] | None = None) -> dict:
+        pending = self.state.pending
+        if pending is None or pending["batch"] != batch:
+            pending = {
+                "batch": batch,
+                "requested_at": self.deps.now(),
+                "dispatched": False,
+                "report": report,
+            }
+            self.state.pending = pending
+            self._event("retrain_requested", batch=batch)
+        if not pending["dispatched"]:
+            # The workflow may stop this VM soon after; everything needed to resume is saved.
+            self.deps.dispatch(batch)
+            pending["dispatched"] = True
+            self.state.save(self.state_path)
+        result = self.wait_for_cycle(batch, pending["requested_at"])
+        self.state.pending = None
         self._event(
             "retrain_finished",
             batch=batch,
@@ -200,15 +227,29 @@ class Controller:
         }
         self._event("decision", batch=k, retrain=bool(reasons), reasons=reasons)
         if reasons:
-            report["retrain"] = self.retrain(k)
-            self.sync_judge()
+            return self.finish_retrain(k, report)
+        self.deps.log_batch(k, report)
+        return report
+
+    def finish_retrain(self, k: int, report: dict[str, Any]) -> dict[str, Any]:
+        report["retrain"] = self.retrain(k, report)
+        self.sync_judge()
         self.deps.log_batch(k, report)
         return report
 
     def run(self) -> list[dict[str, Any]]:
+        reports = []
+        pending = self.state.pending
+        if pending is not None:  # restarted while a retrain was running (serving was paused)
+            self._event("resumed", batch=pending["batch"])
+            if pending["report"] is None:
+                self.retrain(pending["batch"])
+            else:
+                reports.append(self.finish_retrain(pending["batch"], pending["report"]))
+                self.state.next_batch = pending["batch"] + 1
+                self.state.save(self.state_path)
         if self.deps.registry.champion() is None:
             self.retrain(1)
-        reports = []
         while self.state.next_batch <= self.cfg.end_batch:
             k = self.state.next_batch
             reports.append(self.run_batch(k))
@@ -216,6 +257,14 @@ class Controller:
             self.state.save(self.state_path)
         self._event("replay_finished", batches=self.cfg.end_batch)
         return reports
+
+
+def _written_after(result: dict, requested_at: float | None, slack_s: float = 120) -> bool:
+    written = result.get("written_at")
+    if requested_at is None or not written:
+        return True
+    when = datetime.fromisoformat(str(written).replace("Z", "+00:00")).timestamp()
+    return when >= requested_at - slack_s
 
 
 def _stats_dict(stats: Any) -> dict[str, Any]:

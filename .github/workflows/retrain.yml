@@ -29,8 +29,9 @@ env:
 jobs:
   retrain:
     runs-on: ubuntu-latest
-    # Up to 2 hours waiting for a free L4 (run_job.sh) plus the 3-hour job; GitHub's cap is 6 hours.
-    timeout-minutes: 330
+    # Pausing serving, up to 100 minutes waiting for a free L4, the 3-hour job, and restarting
+    # serving; GitHub's cap is 6 hours.
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v7
 
@@ -54,10 +55,44 @@ jobs:
 
       - uses: google-github-actions/setup-gcloud@v3
 
+      # The GPU quota is 1: a running serving VM holds the only GPU, so stop it for the retrain
+      # (the replay controller on it saves its state and resumes when the VM starts again).
+      - name: Pause serving
+        id: pause
+        run: |
+          zone=$(gcloud compute instances list --filter="name=qj-serve" --format='value(zone.basename())')
+          if [[ -n "$zone" ]] && [[ "$(gcloud compute instances describe qj-serve --zone "$zone" \
+              --format='value(status)')" == RUNNING ]]; then
+            gcloud compute instances stop qj-serve --zone "$zone" --quiet
+            echo "zone=$zone" >> "$GITHUB_OUTPUT"
+            echo "serving paused (qj-serve in $zone)"
+          else
+            echo "qj-serve is not running; nothing to pause"
+          fi
+
       - name: Run the cycle on the pipeline VM and wait for its result
+        env:
+          START_RETRY_MIN: 100
         run: |
           infra/run_job.sh cycle --args "--batch $BATCH" --result "cycle-$BATCH" --wait --relocate \
             --timeout 10800
+
+      - name: Resume serving
+        if: always() && steps.pause.outputs.zone != ''
+        env:
+          ZONE: ${{ steps.pause.outputs.zone }}
+        run: |
+          # The L4 may be taken meanwhile; keep trying for up to 40 minutes.
+          for _ in $(seq 1 14); do
+            if out=$(gcloud compute instances start qj-serve --zone "$ZONE" --quiet 2>&1); then
+              echo "serving resumed"; exit 0
+            fi
+            grep -q "RESOURCE_POOL_EXHAUSTED\|STOCKOUT" <<<"$out" || { echo "$out" >&2; exit 1; }
+            echo "$(date -u +%H:%M) no L4 free for qj-serve yet; retrying in 3 minutes"
+            sleep 180
+          done
+          echo "could not restart qj-serve; start it by hand (infra/start_replay.sh)" >&2
+          exit 1
 
       - name: Summary
         if: always()

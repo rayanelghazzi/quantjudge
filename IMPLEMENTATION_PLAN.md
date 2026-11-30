@@ -535,7 +535,7 @@ Updated 2026-11-30.
 | 6 | Done. `qj-serve` (g2-standard-4, `us-central1-c`) serves a best-of-N answer through the IAP tunnel. Swap under load (`qj serve judge`, v1 INT8 to v1 FP16, 500 best-of-4 requests at concurrency 8): 0 failed after adding request draining (the first try lost 8, the in-flight requests). Grafana service dashboard: [reports/figures/grafana-service-swap.jpg](reports/figures/grafana-service-swap.jpg). v1's FP16 model was merged from its adapter and logged to its MLflow run as `fp16/`. |
 | 8 | Code done and tested in a simulated world: drift report, mix-shift trigger, accuracy safety net, load generator, controller loop and its resume. |
 | 9 | Done, with the cost columns measured through the API on `qj-serve` ($0.157 per 1,000 requests at N = 1, $0.315 at N = 8, at $0.7068/hour); see [reports/tables.md](reports/tables.md), table 3. At N = 8 the FP16 judge gains +0.14 reference score over a random pick (64% of the reference judge's own gain); INT8 +0.13, INT4 +0.13. MLflow run `5e2e3520917d4dbda234e8f13af301f6`. |
-| 10, 11 | Next. Phase 8 and 10 need 2 GPUs at once; the quota is 1 (increase rejected twice). |
+| 8, 10, 11 | Next. With a GPU quota of 1 (increase rejected twice), serving pauses during each retrain: the retrain workflow stops `qj-serve`, runs the cycle, and starts it again; the controller saves the retrain in progress and resumes it after the restart (decided 2026-11-30). The replay's traffic has a gap of about 3 hours per retrain. |
 
 Changes made while building:
 - Gate: "not worse than deployed" tolerates a confirmed drop of up to 0.5 points
@@ -562,6 +562,9 @@ Changes made while building:
 - Serving fixes found on the real VM: the serving image sets `QJ_ROOT=/app` (the package is
   installed into site-packages), the API mounts `/work/models` for tokenizers, and a swap waits
   for the old judge's in-flight requests (`/admin/status` `in_flight`) before stopping it.
+- One GPU: the retrain workflow pauses serving (stops `qj-serve`, restarts it after the cycle);
+  the controller keeps a `pending` retrain in its state and ignores cycle results written before
+  its request; `qj-serve`'s startup script resumes a replay marked active by `start_replay.sh`.
 - `qj job cycle --max-train-pairs N` is the forced gate test: no warm start, never deploys,
   result `cycle-<k>-forced`.
 

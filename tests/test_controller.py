@@ -258,3 +258,53 @@ def test_waiting_for_a_retrain_times_out(world, tmp_path):
     with pytest.raises(TimeoutError, match="cycle 3"):
         ctrl.run()
     assert world.clock >= ctrl.cfg.retrain_timeout_s
+
+
+class VMStopped(Exception):
+    """The retrain workflow stopped the serving VM while the controller was waiting."""
+
+
+def test_resumes_a_retrain_after_the_serving_vm_was_paused(tmp_path):
+    whole = World(tmp_path / "whole")
+    expected = controller(whole, tmp_path / "whole").run()
+
+    world = World(tmp_path / "paused")
+    pipeline = world.dispatch
+    world.dispatch = lambda k: world.dispatched.append(k)  # the cycle is still running...
+
+    def stop_vm(seconds):
+        raise VMStopped
+
+    world.sleep = stop_vm
+    with pytest.raises(VMStopped):
+        controller(world, tmp_path / "paused").run()
+    state = State.load(tmp_path / "paused" / "state.json")
+    assert state.pending["batch"] == 3 and state.pending["dispatched"]
+    assert world.dispatched == [3]
+
+    # ...it finishes while the VM is stopped; the VM starts again and so does the controller.
+    pipeline(3)
+    world.dispatched.pop()  # pipeline() records the dispatch too
+    world.dispatch, world.sleep = pipeline, World.sleep.__get__(world)
+    traffic_before = len(world.log.read("b3"))
+    reports = controller(world, tmp_path / "paused").run()
+    assert [r["batch"] for r in reports] == [3, 4, 5]
+    assert len(world.log.read("b3")) == traffic_before  # batch 3 was not replayed again
+    assert reports[0]["retrain"]["status"] == "deployed"
+    assert world.dispatched == [d for d in whole.dispatched]  # no second dispatch for batch 3
+    assert [r["retrain_reasons"] for r in reports] == [r["retrain_reasons"] for r in expected[1:]]
+    kinds = [e["type"] for e in State.load(tmp_path / "paused" / "state.json").events]
+    assert "resumed" in kinds and State.load(tmp_path / "paused" / "state.json").pending is None
+
+
+def test_a_result_older_than_the_request_is_ignored(world, tmp_path):
+    from datetime import UTC, datetime
+
+    ctrl = controller(world, tmp_path)
+    world.clock = datetime(2026, 12, 1, 12, tzinfo=UTC).timestamp()
+    stale = {"status": "rejected", "written_at": "2026-11-30T02:00:00Z"}
+    fresh = {"status": "deployed", "written_at": "2026-12-01T14:00:00Z"}
+    answers = iter([stale, stale, fresh])
+    world.results = {}
+    ctrl.deps.read_result = lambda name: next(answers)
+    assert ctrl.wait_for_cycle(3, requested_at=world.clock) == fresh

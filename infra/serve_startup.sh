@@ -1,7 +1,10 @@
 #!/bin/bash
 # Startup script of the qj-serve VM: pull the images, start the serving stack (chat model, API,
-# Prometheus, Grafana), and install the idle shutdown. The replay controller is started separately
-# (infra/start_replay.sh), so a reboot never restarts a replay by itself.
+# Prometheus, Grafana), and install the idle shutdown. The replay controller is started by
+# infra/start_replay.sh, which marks the replay active (/work/replay-active); after that a reboot
+# resumes it until it finishes. That is how a retrain pauses serving with one GPU: the retrain
+# workflow stops this VM and starts it again afterwards. Stop a replay for good with
+# `sudo rm /work/replay-active` and `docker compose --profile replay stop controller`.
 set -uo pipefail
 
 # The Deep Learning VM image has the NVIDIA driver but not Docker. Install Docker, its compose
@@ -57,6 +60,16 @@ EOF
 chmod 600 "$DIR/deploy/.env"
 
 cd "$DIR/deploy" && docker compose up -d
+
+if [[ -f /work/replay-active ]] && ! python3 - <<'PY'
+import json, sys
+s = json.load(open("/work/controller-state.json"))
+sys.exit(0 if s["events"] and s["events"][-1]["type"] == "replay_finished" else 1)
+PY
+then
+  echo "resuming the replay"
+  docker compose --profile replay up -d controller
+fi
 
 # Idle shutdown: stop the VM after 60 minutes without requests, unless a replay is running.
 cat > /usr/local/bin/qj-idle-check <<'EOF'
