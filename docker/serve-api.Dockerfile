@@ -28,6 +28,7 @@ COPY .dvc/config .dvc/config
 COPY deploy ./deploy
 RUN --mount=type=cache,target=/root/.cache/uv uv pip install --no-deps .
 
-ENV PATH="/app/.venv/bin:$PATH"
+ENV PATH="/app/.venv/bin:$PATH" \
+    QJ_ROOT=/app
 ENTRYPOINT ["qj"]
 CMD ["--help"]

@@ -11,7 +11,9 @@ import yaml
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+# The checkout (an editable install), or QJ_ROOT where an image copies params.yaml and data/ but
+# installs the package into site-packages (the serving image).
+REPO_ROOT = Path(os.environ.get("QJ_ROOT") or Path(__file__).resolve().parents[2])
 DOMAINS = ("general", "stem", "code", "multilingual")
 
 
