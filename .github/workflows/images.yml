@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - docker/**
+      - deploy/**
       - src/**
       - pyproject.toml
       - uv.lock
