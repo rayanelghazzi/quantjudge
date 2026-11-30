@@ -50,6 +50,7 @@ services:
     volumes:
       - /logs:/logs
       - /cache:/cache
+      - /work/models:/work/models:ro   # judges the swapper downloads (for their tokenizers)
     restart: unless-stopped
 
   controller:

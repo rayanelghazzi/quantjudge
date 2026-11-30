@@ -118,3 +118,76 @@ def test_upstream_failure_is_a_502_and_counted(setup):
     state.chat.generate = broken
     assert client.post("/v1/best_of_n", json=BODY).status_code == 502
     assert 'status="error"} 1.0' in client.get("/metrics").text
+
+
+def test_in_flight_counts_requests_per_judge_until_they_finish(setup):
+    state, client = setup
+    client.post("/admin/judge", json={"url": "http://j", "version": "v1", "model_dir": "/m"})
+    seen = []
+
+    class SlowChat(FakeChat):
+        async def generate(self, messages, n, max_tokens, temperature):
+            seen.append(dict(state.in_flight))  # while this request is running
+            return await super().generate(messages, n, max_tokens, temperature)
+
+    state.chat = SlowChat()
+    assert client.post("/v1/best_of_n", json=BODY).status_code == 200
+    assert seen == [{"v1": 1}]
+    assert client.get("/admin/status").json()["in_flight"] == {}
+
+
+def test_swap_waits_for_the_old_judges_requests_before_stopping_it(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from quantjudge.controller import swap
+
+    status = {"judge_version": "v1", "in_flight": {"v1": 2}}
+    events = []
+
+    def get(url, timeout):
+        events.append(("status", dict(status["in_flight"])))
+        out = {**status, "in_flight": dict(status["in_flight"])}
+        if status["in_flight"].get("v1"):
+            status["in_flight"]["v1"] -= 1  # one old request finishes per poll
+        return SimpleNamespace(json=lambda: out)
+
+    def post(url, json, timeout):
+        events.append(("switch", json["version"]))
+        return SimpleNamespace(raise_for_status=lambda: None)
+
+    monkeypatch.setattr(swap.httpx, "get", get)
+    monkeypatch.setattr(swap.httpx, "post", post)
+    monkeypatch.setattr(swap, "wait_healthy", lambda url, is_alive: None)
+
+    class Manager:
+        def start(self, spec):
+            events.append(("start", spec.name))
+
+        def stop(self, name):
+            events.append(("stop", name))
+
+        def is_running(self, name):
+            return True
+
+    class Judge:
+        def score(self, conv, answers):
+            return [0.0] * len(answers)
+
+    (tmp_path / "v2").mkdir()
+    (tmp_path / "v2" / ".path").write_text(str(tmp_path / "v2"))
+    (tmp_path / "v2" / ".complete").touch()
+    s = swap.JudgeSwapper(
+        Manager(),
+        None,
+        lambda url, d: Judge(),
+        api_url="http://api",
+        models_dir=tmp_path,
+        image="vllm",
+        max_model_len=512,
+    )
+    s.color = "blue"
+    s.deploy(SimpleNamespace(version=2, source="unused"))
+    stop = events.index(("stop", "qj-judge-blue"))
+    assert ("switch", "v2") in events[:stop]
+    # The old judge is stopped only after a poll saw none of its requests left.
+    assert events[stop - 1] == ("status", {"v1": 0})

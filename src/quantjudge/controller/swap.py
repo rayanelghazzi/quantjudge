@@ -6,6 +6,7 @@ API at it, then stop the old one.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -34,12 +35,14 @@ class JudgeSwapper:
         image: str,
         max_model_len: int,
         gpu_memory_utilization: float = 0.22,
+        drain_timeout_s: float = 300.0,
     ) -> None:
         self.manager, self.registry, self.judge_for = manager, registry, judge_for
         self.api_url = api_url
         self.models_dir = Path(models_dir)
         self.image, self.max_model_len = image, max_model_len
         self.gpu_memory_utilization = gpu_memory_utilization
+        self.drain_timeout_s = drain_timeout_s
         self.color: str | None = None
         self.url: str | None = None
         self.model_dir: str | None = None
@@ -73,6 +76,9 @@ class JudgeSwapper:
             scores = [judge.score(c, a) for c, a in SMOKE]
             if not np.isfinite(np.asarray(scores, dtype=float)).all():
                 raise RuntimeError("new judge returned non-finite scores")
+            old_version = httpx.get(f"{self.api_url}/admin/status", timeout=30).json()[
+                "judge_version"
+            ]
             resp = httpx.post(
                 f"{self.api_url}/admin/judge",
                 json={"url": url, "version": f"v{version.version}", "model_dir": str(model_dir)},
@@ -83,6 +89,16 @@ class JudgeSwapper:
             self.manager.stop(spec.name)
             raise
         if self.color is not None:
+            self._drain(old_version)
             self.manager.stop(f"qj-judge-{self.color}")
         self.color, self.url, self.model_dir = new_color, url, str(model_dir)
         return url, str(model_dir)
+
+    def _drain(self, version: str, poll_s: float = 1.0) -> None:
+        """Wait until no request started on the old judge is still running (or time out)."""
+        deadline = time.monotonic() + self.drain_timeout_s
+        while time.monotonic() < deadline:
+            status = httpx.get(f"{self.api_url}/admin/status", timeout=30).json()
+            if not status.get("in_flight", {}).get(version):
+                return
+            time.sleep(poll_s)

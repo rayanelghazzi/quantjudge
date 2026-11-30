@@ -64,6 +64,8 @@ class ServeState:
     judge: Judge | None = None
     judge_version: str = "none"
     last_request: float = 0.0
+    # Requests still running per judge version; a swap waits for the old one to reach 0.
+    in_flight: dict[str, int] = field(default_factory=dict)
 
 
 def create_app(state: ServeState) -> FastAPI:
@@ -78,6 +80,7 @@ def create_app(state: ServeState) -> FastAPI:
         state.last_request = time.time()
         messages = [m.model_dump() for m in req.messages]
         start = time.perf_counter()
+        state.in_flight[version] = state.in_flight.get(version, 0) + 1
         try:
             candidates = await state.chat.generate(messages, req.n, req.max_tokens, req.temperature)
             generated = time.perf_counter()
@@ -86,6 +89,8 @@ def create_app(state: ServeState) -> FastAPI:
         except Exception as exc:
             state.metrics.requests.labels(judge_version=version, status="error").inc()
             raise HTTPException(502, f"upstream failed: {type(exc).__name__}") from exc
+        finally:
+            state.in_flight[version] -= 1
 
         best = max(range(len(scores)), key=lambda i: (scores[i], -i))
         ordered = sorted(scores, reverse=True)
@@ -152,7 +157,11 @@ def create_app(state: ServeState) -> FastAPI:
 
     @app.get("/admin/status")
     async def status() -> dict[str, Any]:
-        return {"judge_version": state.judge_version, "last_request": state.last_request}
+        return {
+            "judge_version": state.judge_version,
+            "last_request": state.last_request,
+            "in_flight": {v: n for v, n in state.in_flight.items() if n},
+        }
 
     @app.post("/admin/judge")
     async def switch_judge(body: JudgeSwitch, request: Request) -> dict[str, Any]:
