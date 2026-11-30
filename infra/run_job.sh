@@ -16,7 +16,10 @@ set -euo pipefail
 PROJECT="${PROJECT:-quantjudge}"
 VM="${VM:-qj-pipeline}"
 BUCKET="${BUCKET:-gs://quantjudge-555719984034}"
-# The VM's zone is kept in the bucket by create_vms.sh, since L4 capacity moves us around.
+# L4 capacity moves the VM around, so look up where it is now (the zone create_vms.sh keeps in
+# the bucket is the fallback).
+ZONE="${ZONE:-$(gcloud --project "$PROJECT" compute instances list --filter="name=$VM" \
+  --format='value(zone.basename())' 2>/dev/null | head -1)}"
 ZONE="${ZONE:-$(gcloud storage cat "$BUCKET/config/$VM-zone" 2>/dev/null || echo us-central1-c)}"
 # Canada first (closest to the data and MLflow), then the US, Europe and Asia.
 CANDIDATE_ZONES="${CANDIDATE_ZONES:-northamerica-northeast2-a northamerica-northeast2-b \

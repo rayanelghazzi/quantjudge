@@ -42,16 +42,15 @@ create() {  # name, startup script
 create qj-pipeline "$HERE/pipeline_runner.sh"
 create qj-serve "$HERE/serve_startup.sh"
 
-if [[ -z "$ONLY" || "$ONLY" == "qj-pipeline" ]]; then
-  # GitHub Actions starts the pipeline VM and sets its job metadata; nothing else.
-  gc compute instances add-iam-policy-binding qj-pipeline --zone "$ZONE" \
-    --member "serviceAccount:$(sa qj-github)" --role roles/compute.instanceAdmin.v1 >/dev/null
-fi
-# Where each GPU VM lives; run_job.sh and GitHub Actions read this (they cannot list VMs).
+# GitHub Actions may manage VMs project-wide (gcp_bootstrap.sh), so run_job.sh --relocate can
+# rebuild the pipeline VM in another zone from the retrain workflow.
+# Where each GPU VM lives, a fallback for run_job.sh (which lists VMs first). GitHub Actions can
+# only read the bucket, so from there this is skipped.
 for name in qj-pipeline qj-serve; do
   [[ -n "$ONLY" && "$ONLY" != "$name" ]] && continue
   if gc compute instances describe "$name" --zone "$ZONE" >/dev/null 2>&1; then
-    echo "$ZONE" | gcloud storage cp - "${BUCKET:-gs://quantjudge-555719984034}/config/$name-zone" --quiet
+    echo "$ZONE" | gcloud storage cp - "${BUCKET:-gs://quantjudge-555719984034}/config/$name-zone" \
+      --quiet 2>/dev/null || echo "could not record $name's zone in the bucket (fine: run_job.sh lists VMs)"
   fi
 done
 gc compute instances list --filter="name~^qj-" --format="table(name,zone.basename(),status,machineType.basename())"

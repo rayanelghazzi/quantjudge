@@ -65,6 +65,10 @@ grant_secret hf-token qj-serve
 grant_secret hf-token qj-pipeline
 grant_secret github-dispatch-token qj-serve
 
+log "GitHub Actions may manage VMs (start the pipeline VM, or rebuild it in another zone)"
+gc projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$(sa qj-github)" \
+  --role roles/compute.instanceAdmin.v1 --condition=None >/dev/null
+
 log "GitHub Actions may act as qj-pipeline when starting that VM"
 gc iam service-accounts add-iam-policy-binding "$(sa qj-pipeline)" \
   --member "serviceAccount:$(sa qj-github)" --role roles/iam.serviceAccountUser >/dev/null

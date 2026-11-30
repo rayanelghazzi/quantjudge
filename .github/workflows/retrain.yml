@@ -56,7 +56,7 @@ jobs:
 
       - name: Run the cycle on the pipeline VM and wait for its result
         run: |
-          infra/run_job.sh cycle --args "--batch $BATCH" --result "cycle-$BATCH" --wait \
+          infra/run_job.sh cycle --args "--batch $BATCH" --result "cycle-$BATCH" --wait --relocate \
             --timeout 10800
 
       - name: Summary
