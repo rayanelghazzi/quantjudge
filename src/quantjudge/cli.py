@@ -64,6 +64,41 @@ def serve_cost(
     typer.echo(json.dumps(report["by_n"], indent=2))
 
 
+@serve_app.command("judge")
+def serve_judge(
+    source: Annotated[str, typer.Argument(help="Model URI, e.g. runs:/<run id>/model")],
+    label: Annotated[str, typer.Option(help="Version label the API reports, e.g. 1-int8")],
+    api: Annotated[str, typer.Option(help="The best-of-N API")] = "http://127.0.0.1:8080",
+    models_dir: Annotated[Path, typer.Option()] = Path("/work/models"),
+) -> None:
+    """Swap the served judge to a given model (blue/green), outside the replay loop.
+
+    For the phase 6 swap test and manual deploys; the controller does the same from the registry.
+    """
+    from types import SimpleNamespace
+
+    from quantjudge.controller.main import judge_for
+    from quantjudge.controller.swap import JudgeSwapper
+    from quantjudge.runtime.registry import Registry
+    from quantjudge.runtime.vllm_docker import DockerVLLM
+
+    p, s = params(), settings()
+    manager = DockerVLLM()
+    swapper = JudgeSwapper(
+        manager,
+        Registry(s.mlflow_tracking_uri, s.registered_model),
+        judge_for,
+        api_url=api,
+        models_dir=models_dir,
+        image=p["serve"]["vllm_image"],
+        max_model_len=p["serve"]["judge_max_model_len"],
+    )
+    running = [c for c in ("blue", "green") if manager.is_running(f"qj-judge-{c}")]
+    swapper.color = running[0] if running else None
+    url, model_dir = swapper.deploy(SimpleNamespace(version=label, source=source))
+    typer.echo(f"serving v{label} from {model_dir} at {url} ({swapper.color})")
+
+
 @serve_app.command("api")
 def serve_api(
     host: Annotated[str, typer.Option()] = "0.0.0.0",

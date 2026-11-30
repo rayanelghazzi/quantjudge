@@ -91,13 +91,18 @@ def _tokenizer(model_dir: str) -> Any:
     return AutoTokenizer.from_pretrained(model_dir)
 
 
+def judge_for(url: str, model_dir: str) -> Any:
+    from quantjudge.judge.vllm_judge import VLLMJudge
+
+    return VLLMJudge(url, _tokenizer(model_dir), endpoint=params()["serve"]["judge_endpoint"])
+
+
 def build(state_path: Path, end_batch: int) -> Controller:
     import pandas as pd
 
     from quantjudge.controller.github import dispatch_retrain, read_secret
     from quantjudge.controller.swap import JudgeSwapper
     from quantjudge.data import paths
-    from quantjudge.judge.vllm_judge import VLLMJudge
     from quantjudge.loadgen.replay import replay
     from quantjudge.runtime import results
     from quantjudge.runtime.registry import Registry
@@ -108,9 +113,6 @@ def build(state_path: Path, end_batch: int) -> Controller:
     p, s = params(), settings()
     api = os.environ.get("API_URL", "http://127.0.0.1:8080")
     registry = Registry(s.mlflow_tracking_uri, s.registered_model)
-
-    def judge_for(url: str, model_dir: str) -> Any:
-        return VLLMJudge(url, _tokenizer(model_dir), endpoint=p["serve"]["judge_endpoint"])
 
     swapper = JudgeSwapper(
         DockerVLLM(),
