@@ -522,7 +522,7 @@ running.
 
 ## 3a. Status
 
-Updated 2026-11-29.
+Updated 2026-11-30.
 
 | Phase | State |
 | --- | --- |
@@ -531,10 +531,11 @@ Updated 2026-11-29.
 | 3 | Done; see [reports/feasibility.md](reports/feasibility.md). A and B pass; C showed drift does not lower accuracy, so the trigger changed (PLAN.md section 6). |
 | 4 | Code done and tested on CPU: training (tiny Qwen3 end to end, warm start, merge), gate, scoring, judges. TRL's training tokens match plain tokenization of `render()` on real pairs. |
 | 5 | Done; see [reports/tables.md](reports/tables.md). FP16 judge 73.8% on the final test set (Skywork upper bound 74.9%, longer-answer baseline 58.2%); INT8 +0.1 points, INT4 −0.9 points. MLflow run `2845835f924943379eadf05dd0ade3ba` holds the metrics, report, adapter and all three model versions. |
-| 7 | Code done and tested with stand-ins: offline job, retrain cycle, registry, VM runner, retrain workflow. Quantization recipes verified on a tiny model and on the real judge (phase 3). |
+| 7 | Done. Batch 1 (GitHub) deployed v1, INT8, reference accuracy 69.7%. Batch 2 ran from GitHub end to end (moved the VM to `us-east4-c` for a free L4, VM stopped after) and part 1 rejected it: +1.4 points on the newest data, lower bound −0.6, so not confirmed better (MLflow run `4369042e1aa84b4093090e890cbe0f1e`). The forced failure (50 pairs, no warm start, 50.9% eval accuracy) was rejected by part 1, below both baselines. Champion is still v1. Rejected judges are logged as MLflow runs, not registered as versions. |
 | 6 | Code done and tested: API, request log, metrics, compose stack, Grafana dashboards, judge swap. |
 | 8 | Code done and tested in a simulated world: drift report, mix-shift trigger, accuracy safety net, load generator, controller loop and its resume. |
-| 9, 10, 11 | Next, on the GPU. |
+| 9 | Done except the cost columns (measured on `qj-serve` in phase 6); see [reports/tables.md](reports/tables.md), table 3. At N = 8 the FP16 judge gains +0.14 reference score over a random pick (64% of the reference judge's own gain); INT8 +0.13, INT4 +0.13. MLflow run `5e2e3520917d4dbda234e8f13af301f6`. |
+| 10, 11 | Next. Phase 8 and 10 need 2 GPUs at once; the quota is 1 (increase rejected twice). |
 
 Changes made while building:
 - Gate: "not worse than deployed" tolerates a confirmed drop of up to 0.5 points
@@ -554,7 +555,12 @@ Changes made while building:
   the e2-micro's memory.
 - The offline job saves `results/offline.json` before MLflow logging and caches each model's
   scores on disk; `run_job.sh` moves an old result to `<name>.prev.json` instead of deleting it.
-- `qj report tables` writes reports/tables.md from `results/offline.json`.
+- `qj report tables` writes reports/tables.md from `results/offline.json` (and table 3 from
+  `results/bestofn.json`).
+- GitHub's service account may manage VMs project-wide, so the retrain workflow uses
+  `run_job.sh --relocate`; `run_job.sh` finds the VM's zone by listing VMs.
+- `qj job cycle --max-train-pairs N` is the forced gate test: no warm start, never deploys,
+  result `cycle-<k>-forced`.
 
 ## 4. Order and dependencies
 
