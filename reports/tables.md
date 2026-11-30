@@ -57,6 +57,13 @@ Our gain at N = 8 by domain, and with each version of the judge:
 | INT8 W8A8 | +0.13 | +0.15 | +0.13 | +0.09 | +0.17 |
 | INT4 W4A16 | +0.13 | +0.15 | +0.12 | +0.09 | +0.16 |
 
+| N | p50 latency | p95 latency | GPU-seconds per request | $ per 1,000 requests |
+| --- | --- | --- | --- | --- |
+| 1 | 4.17 s | 14.05 s | 0.80 | $0.157 |
+| 2 | 5.58 s | 14.33 s | 1.00 | $0.197 |
+| 4 | 6.17 s | 14.76 s | 1.23 | $0.242 |
+| 8 | 6.29 s | 15.38 s | 1.60 | $0.315 |
+
 The reference judge is a model too, so quality here means what a much larger judge prefers, not a human verdict.
 
 ![Best-of-N quality by N](figures/bon.png)

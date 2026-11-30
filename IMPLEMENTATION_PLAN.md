@@ -532,9 +532,9 @@ Updated 2026-11-30.
 | 4 | Code done and tested on CPU: training (tiny Qwen3 end to end, warm start, merge), gate, scoring, judges. TRL's training tokens match plain tokenization of `render()` on real pairs. |
 | 5 | Done; see [reports/tables.md](reports/tables.md). FP16 judge 73.8% on the final test set (Skywork upper bound 74.9%, longer-answer baseline 58.2%); INT8 +0.1 points, INT4 −0.9 points. MLflow run `2845835f924943379eadf05dd0ade3ba` holds the metrics, report, adapter and all three model versions. |
 | 7 | Done. Batch 1 (GitHub) deployed v1, INT8, reference accuracy 69.7%. Batch 2 ran from GitHub end to end (moved the VM to `us-east4-c` for a free L4, VM stopped after) and part 1 rejected it: +1.4 points on the newest data, lower bound −0.6, so not confirmed better (MLflow run `4369042e1aa84b4093090e890cbe0f1e`). The forced failure (50 pairs, no warm start, 50.9% eval accuracy) was rejected by part 1, below both baselines. Champion is still v1. Rejected judges are logged as MLflow runs, not registered as versions. |
-| 6 | Code done and tested: API, request log, metrics, compose stack, Grafana dashboards, judge swap. |
+| 6 | Done. `qj-serve` (g2-standard-4, `us-central1-c`) serves a best-of-N answer through the IAP tunnel. Swap under load (`qj serve judge`, v1 INT8 to v1 FP16, 500 best-of-4 requests at concurrency 8): 0 failed after adding request draining (the first try lost 8, the in-flight requests). Grafana service dashboard: [reports/figures/grafana-service-swap.jpg](reports/figures/grafana-service-swap.jpg). v1's FP16 model was merged from its adapter and logged to its MLflow run as `fp16/`. |
 | 8 | Code done and tested in a simulated world: drift report, mix-shift trigger, accuracy safety net, load generator, controller loop and its resume. |
-| 9 | Done except the cost columns (measured on `qj-serve` in phase 6); see [reports/tables.md](reports/tables.md), table 3. At N = 8 the FP16 judge gains +0.14 reference score over a random pick (64% of the reference judge's own gain); INT8 +0.13, INT4 +0.13. MLflow run `5e2e3520917d4dbda234e8f13af301f6`. |
+| 9 | Done, with the cost columns measured through the API on `qj-serve` ($0.157 per 1,000 requests at N = 1, $0.315 at N = 8, at $0.7068/hour); see [reports/tables.md](reports/tables.md), table 3. At N = 8 the FP16 judge gains +0.14 reference score over a random pick (64% of the reference judge's own gain); INT8 +0.13, INT4 +0.13. MLflow run `5e2e3520917d4dbda234e8f13af301f6`. |
 | 10, 11 | Next. Phase 8 and 10 need 2 GPUs at once; the quota is 1 (increase rejected twice). |
 
 Changes made while building:
@@ -559,6 +559,9 @@ Changes made while building:
   `results/bestofn.json`).
 - GitHub's service account may manage VMs project-wide, so the retrain workflow uses
   `run_job.sh --relocate`; `run_job.sh` finds the VM's zone by listing VMs.
+- Serving fixes found on the real VM: the serving image sets `QJ_ROOT=/app` (the package is
+  installed into site-packages), the API mounts `/work/models` for tokenizers, and a swap waits
+  for the old judge's in-flight requests (`/admin/status` `in_flight`) before stopping it.
 - `qj job cycle --max-train-pairs N` is the forced gate test: no warm start, never deploys,
   result `cycle-<k>-forced`.
 
