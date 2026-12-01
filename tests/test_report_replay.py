@@ -2,6 +2,7 @@
 
 import json
 
+import pytest
 from test_controller import World, controller
 
 from quantjudge.controller.loop import State
@@ -73,6 +74,7 @@ def test_gate_failures_are_explained(tmp_path):
 
 
 def test_figure_is_written(tmp_path):
+    pytest.importorskip("matplotlib")
     _, state = run_world(tmp_path, reject_first=True)
     path = tmp_path / "replay.png"
     replay.replay_figure(replay.batch_rows(state.events), str(path))
