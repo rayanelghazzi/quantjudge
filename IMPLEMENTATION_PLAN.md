@@ -502,11 +502,15 @@ and at least one automatic retrain that ends in a deploy or a logged gate failur
    a timeline figure (`reports/figures/replay.png`) built from the event log.
 4. Write `reports/replay.md`: what happened at each batch, with drift share, accuracy,
    retrain decision, gate outcome and deployed precision.
-5. `scripts/demo_one_cycle.sh`: from a saved state, run one batch live with a retrain, for the
-   presentation. Rehearse it once and time it.
+5. The talk is 10 minutes, so the demo is a recorded walkthrough of the real run (decided
+   2026-12-01): screenshots of Grafana's loop and service dashboards, one GitHub Actions retrain
+   run, one gate decision and the registry history in MLflow, and the replay timeline, in
+   `reports/figures/demo/`; TEAM_GUIDE.md section 9 has the run of show.
+   `scripts/demo_one_cycle.sh` (one batch live from a saved state, about 20 minutes) stays as a
+   tool, not part of the talk.
 
-**Done when** the replay report and figure are committed and the one-cycle demo runs from a cold
-start in a known time.
+**Done when** the replay report and figure are committed and the demo screenshots are in
+`reports/figures/demo/`.
 
 ### Phase 11: README and wrap-up
 

@@ -1,7 +1,6 @@
 # quantjudge: the team guide
 
-**Who this is for:** anyone on the team who will present or answer questions about the project
-and hasn't followed the build. **Reading time:** 15 to 20 minutes. Read it top to bottom once;
+**Reading time:** 15 to 20 minutes. Read it top to bottom once;
 sections 9 and 10 are the ones to reread before the demo.
 
 You don't need to read [PLAN.md](PLAN.md) or [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
@@ -297,31 +296,40 @@ confirmed by the paired test; and a deliberately broken judge was rejected by th
 
 ## 9. The demo
 
-The full replay takes many hours, so the plan is **one batch live, the rest as a recording**.
+We have **10 minutes in total**, and one live batch takes about 20 minutes and needs a GPU that
+may be sold out. So nothing in the talk runs live: the demo is a **recorded walkthrough of the
+real system**, captured once the replay has finished.
 
-**Live (`scripts/demo_one_cycle.sh`):** it rolls the loop back to just before a batch that
-retrained and runs that batch again on the serving VM, printing each step with a timer:
+**Suggested run of show (10 minutes):**
 
-1. the judge that served that batch is swapped in,
-2. the batch's prompts are replayed through the API (watch Grafana's service dashboard),
-3. the drift report and accuracy check run,
-4. the controller decides to retrain and starts the GitHub workflow (show the Actions tab).
+| Time | Part | Show |
+| --- | --- | --- |
+| 0:00–1:00 | The problem and the question | Section 1 |
+| 1:00–2:30 | Data and the judge | The batch-mix chart (section 3), table 1 |
+| 2:30–4:00 | Quantization and best-of-N | Table 2, the best-of-N figure |
+| 4:00–7:00 | **The loop, recorded walkthrough** | The machines diagram (30 s), then the recording (below) |
+| 7:00–8:30 | What went differently | Section 7: pick two (drift didn't hurt accuracy; one GPU) |
+| 8:30–10:00 | Conclusion and questions | Section 1's answer |
 
-The retrain itself takes 1.5 to 2 hours of GPU time and stops the serving VM, so the demo ends at
-the dispatch, and we show the recorded outcome. `scripts/demo_one_cycle.sh --restore` puts the
-loop back afterwards.
+**The recorded walkthrough (about 2.5 minutes),** in this order. Each step is a screenshot (or a
+short screen recording) taken from the real run, in `reports/figures/demo/`:
 
-**Recorded:** the Grafana loop dashboard (mix shift per batch against the 0.30 line, accuracy,
-retrain and deploy markers), `reports/replay.md` and its timeline figure, and the MLflow
-registry history (each version, which batch produced it, which precision shipped).
+1. **Grafana, loop dashboard:** the mix shift per batch climbing to the 0.30 line, accuracy per
+   batch staying level, and the retrain and deploy markers. *Say:* "drift is measured without
+   labels; when the mix moves past 0.30, the loop retrains on its own."
+2. **GitHub Actions, one retrain run:** tests, pause serving, run the cycle, resume serving.
+   *Say:* "the controller triggered this; nobody pressed a button."
+3. **MLflow, the gate's decision:** the passed and failed checks of one cycle, ideally one
+   that was rejected. *Say:* "a retrain only ships if the paired test confirms it is better."
+4. **MLflow registry:** the versions the loop produced and which precision shipped.
+5. **Grafana, service dashboard during a judge swap:** requests keep flowing, none fail
+   ([already captured](reports/figures/grafana-service-swap.jpg)).
+6. **The replay timeline** (`reports/figures/replay.png`): the whole run on one slide.
 
-**Timings to know:** replaying a batch's 1,000 requests takes about 15 minutes, so the live part
-is about 20 minutes from start to dispatch. Start it before the talk, or show it with fewer
-requests.
+Keep the recording on a laptop, not online, so the talk depends on nothing but the slides.
 
-**If something fails:** the VM can't start (no free GPU) → show the recording only; a request
-fails → the loop continues, failures are counted (0.1% to 0.7% per batch so far); the
-workflow fails → it restarts the serving VM regardless.
+`scripts/demo_one_cycle.sh` still exists for showing one batch live outside the talk (it takes
+about 20 minutes and stops the serving VM for a retrain).
 
 ## 10. Questions you'll likely get
 
