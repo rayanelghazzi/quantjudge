@@ -97,6 +97,17 @@ def judge_for(url: str, model_dir: str) -> Any:
     return VLLMJudge(url, _tokenizer(model_dir), endpoint=params()["serve"]["judge_endpoint"])
 
 
+def _mirror_state(state_path: Path, bucket: str) -> None:
+    """Copy the state (with its event log) to results/replay-state.json, for `qj report replay`.
+    Best effort: the loop does not stop for a failed upload."""
+    from quantjudge.runtime import results
+
+    try:
+        results.write(bucket, "replay-state", json.loads(Path(state_path).read_text()))
+    except Exception as e:
+        print(f"could not mirror the state: {e}", flush=True)
+
+
 def build(state_path: Path, end_batch: int) -> Controller:
     import pandas as pd
 
@@ -143,7 +154,7 @@ def build(state_path: Path, end_batch: int) -> Controller:
         dispatch=dispatch,
         read_result=lambda name: results.read(s.bucket, name),
         log_batch=log_batch,
-        on_event=on_event,
+        on_event=lambda event: (on_event(event), _mirror_state(state_path, s.bucket)),
     )
     cfg = ControllerConfig(
         end_batch=end_batch,

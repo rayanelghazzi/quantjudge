@@ -196,6 +196,77 @@ def report_tables(
     typer.echo(f"wrote {out}")
 
 
+def _replay_state(source: str | None, state: Path | None) -> dict:
+    from quantjudge.runtime import results
+
+    if state is not None:
+        return json.loads(state.read_text())
+    found = results.read(source or settings().bucket, "replay-state")
+    if found is None:
+        raise typer.BadParameter("no results/replay-state.json; give --state")
+    return found
+
+
+@report_app.command("replay")
+def report_replay(
+    source: Annotated[
+        str | None, typer.Option(help="Results base (bucket or folder); default: the bucket")
+    ] = None,
+    state: Annotated[
+        Path | None,
+        typer.Option(help="Controller state file; default: results/replay-state.json"),
+    ] = None,
+    out: Annotated[Path, typer.Option(help="Markdown file to write")] = Path("reports/replay.md"),
+) -> None:
+    """Phase 10's record: replay.md, replay.json and figures/replay.png from the event log."""
+    import subprocess
+
+    from quantjudge.report import replay
+    from quantjudge.runtime import results
+
+    st = _replay_state(source, state)
+    events = st["events"]
+    batches = sorted({e["batch"] for e in events if e["type"] == "retrain_requested"})
+    base = source or settings().bucket
+    cycles = {k: c for k in batches if (c := results.read(base, f"cycle-{k}"))}
+    rows = replay.batch_rows(events, cycles)
+    commit = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+    ).stdout.strip()
+    (out.parent / "figures").mkdir(parents=True, exist_ok=True)
+    replay.replay_figure(rows, str(out.parent / "figures" / "replay.png"))
+    out.write_text(replay.replay_markdown(rows, events, commit=commit, figure="figures/replay.png"))
+    record = {"summary": replay.summary(rows, events), "batches": rows, "events": events}
+    out.with_suffix(".json").write_text(json.dumps(record, indent=2, default=str))
+    typer.echo(f"wrote {out}, {out.with_suffix('.json')} and figures/replay.png")
+
+
+@report_app.command("demo-state")
+def report_demo_state(
+    out: Annotated[Path, typer.Option(help="State file to write")],
+    batch: Annotated[
+        int | None, typer.Option(help="Batch to run live; default: the first that retrained")
+    ] = None,
+    source: Annotated[str | None, typer.Option()] = None,
+    state: Annotated[Path | None, typer.Option(help="Default: results/replay-state.json")] = None,
+) -> None:
+    """The controller state just before one batch of the finished replay (the one-cycle demo).
+
+    Prints `<batch> <judge version>`: the demo makes that version the champion again.
+    """
+    from quantjudge.report import replay
+
+    st = _replay_state(source, state)
+    if batch is None:
+        retrained = replay.retrained_batches(st)
+        if not retrained:
+            raise typer.BadParameter("no batch retrained in this replay; give --batch")
+        batch = retrained[0]
+    demo = replay.demo_state(st, batch)
+    out.write_text(json.dumps(demo, indent=2))
+    typer.echo(f"{batch} {demo['served_version']}")
+
+
 @data_app.command("pull")
 def data_pull(
     target: Annotated[list[str] | None, typer.Option(help="DVC stage to fetch; repeatable")] = None,
@@ -226,6 +297,13 @@ def model_champion() -> None:
             f"{alias:9s} v{v.version} ({v.precision}, batches {v.batches}, "
             f"reference {v.reference_accuracy})"
         )
+
+
+@model_app.command("promote")
+def model_promote(version: Annotated[int, typer.Argument(help="Registered version")]) -> None:
+    """Make a version the champion (the current one becomes `previous`); for the demo."""
+    _registry().promote(version)
+    typer.echo(f"champion is now v{version}")
 
 
 @model_app.command("rollback")
