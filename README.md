@@ -8,6 +8,7 @@ deploys a new version only if it passes a quality gate.
 
 CSC2701H course project, The Quantizers.
 
+- [TEAM_GUIDE.md](TEAM_GUIDE.md): the whole project in a 15-minute read, for presenting it.
 - [PLAN.md](PLAN.md): what we built and why (data, the gate, monitoring, decisions).
 - [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md): how, phase by phase, with the status of each.
 
@@ -32,7 +33,11 @@ it (+0.13 each). Serving costs $0.157 per 1,000 requests at N = 1 and $0.315 at 
 ![Best-of-N quality by N](reports/figures/bon.png)
 
 **The loop** ([reports/replay.md](reports/replay.md)): _the full replay of batches 2 to 8 is
-being run; its record, figure (`reports/figures/replay.png`) and summary go here._
+running; its record, figure (`reports/figures/replay.png`) and summary go here when it ends._
+So far, batches 2 and 3 shifted the traffic's domain mix by 0.18 and 0.24 and did not retrain;
+batch 4 shifted it by 0.36, over the 0.30 threshold, and started the first automatic retrain.
+Accuracy rose as the traffic drifted (70.6%, 72.1%, 71.2% against a reference of 69.7%), as the
+feasibility checks predicted.
 
 Other reports: [data checks](reports/eda.md), [feasibility checks](reports/feasibility.md) (which
 showed that drifted traffic does not lower this judge's accuracy, so the retrain trigger is the

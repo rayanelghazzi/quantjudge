@@ -308,7 +308,8 @@ def model_promote(version: Annotated[int, typer.Argument(help="Registered versio
 
 @model_app.command("rollback")
 def model_rollback() -> None:
-    """Make the previous judge the champion again; the serving VM swaps within a minute."""
+    """Make the previous judge the champion again; the controller swaps it in before its next
+    batch."""
     v = _registry().rollback()
     typer.echo(f"champion is now v{v.version} ({v.precision})")
 
