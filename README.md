@@ -6,7 +6,7 @@ INT8 and INT4. It picks the best of N chat answers. An MLOps loop around it watc
 for drift, retrains the judge when the traffic has moved away from what it learned from, and
 deploys a new version only if it passes a quality gate.
 
-CSC2701H course project, The Quantizers.
+CSC2701H course project.
 
 - [TEAM_GUIDE.md](TEAM_GUIDE.md): the whole project in a 15-minute read, for presenting it.
 - [PLAN.md](PLAN.md): what we built and why (data, the gate, monitoring, decisions).

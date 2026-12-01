@@ -1,6 +1,6 @@
 # quantjudge: high-level plan
 
-CSC2701H course project · Team: The Quantizers · Last updated: 2026-11-12
+CSC2701H course project · Last updated: 2026-11-12
 
 This is the plan we work from. Keep it short and current: when a decision changes, update the
 "Decisions" section and anything it affects. Detailed implementation steps live in a separate
