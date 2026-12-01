@@ -93,8 +93,8 @@ batch is served, and are used to check accuracy and to retrain.
 - **One formatting function** turns a (conversation, answer) into the judge's input, for both
   training and serving. If those two ever differ, the judge silently gets worse; a test checks
   they match.
-- **Quantization:** llm-compressor produces the INT8 (SmoothQuant + GPTQ) and INT4 (GPTQ)
-  versions from the trained FP16 judge.
+- **Quantization:** llm-compressor, an open-source quantization tool, produces the INT8 and
+  INT4 versions from the trained FP16 judge.
 - **Serving:** vLLM, which runs the judge as a scoring model and the chat model
   (Qwen2.5-1.5B-Instruct) as a generator.
 
@@ -125,14 +125,15 @@ trained on HelpSteer3, so it is an upper reference, not a fair competitor.
 
 **Table 2: what does quantization cost?**
 
-| Version | Accuracy change vs FP16 | Size | Latency (p50, 8 answers) |
+| Version | Accuracy change vs FP16 | Size | Median time to score 8 answers |
 | --- | --- | --- | --- |
 | FP16 | — | 3.45 GB | 0.264 s |
 | INT8 | +0.1 points | 2.04 GB | 0.194 s |
 | INT4 | −0.9 points | 1.36 GB | 0.235 s |
 
 INT8 is free: same accuracy, 27% lower latency. INT4 is the smallest but loses almost a point and is
-barely faster. That is why the gate usually ships INT8 (section 6).
+barely faster. The gate makes this choice for every new judge (section 6); for the first loop
+judge it chose INT8 (section 8).
 
 **Table 3: does best-of-N with our judge help?** The chat model wrote 8 answers to each of 500
 prompts. A much larger reward model (Skywork-Reward-V2-Llama-3.1-8B, the **reference judge**)
@@ -152,20 +153,36 @@ The honest caveat: "quality" means "what a bigger model prefers", not a human ve
 ### The machines
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph serve["qj-serve: GPU VM (1x L4)"]
-    API["Best-of-N API<br/>(FastAPI)"] --> Chat["Chat model<br/>(vLLM)"]
-    API --> Judge["Judge<br/>(vLLM, blue/green)"]
-    Ctl["Controller<br/>(the replay loop)"] -->|replays traffic| API
-    Prom["Prometheus + Grafana"]
+    direction LR
+    Ctl["Controller<br/>(runs the loop)"] -->|replays traffic| API["Best-of-N API"]
+    API --> Chat["Chat model (vLLM)"]
+    API --> Judge["Judge (vLLM)"]
   end
-  Ctl -->|"retrain batch k"| GH["GitHub Actions<br/>retrain workflow"]
-  GH -->|"start job: cycle k"| Pipe["qj-pipeline: GPU VM (1x L4)<br/>train, gate, quantize"]
-  Pipe -->|"new version + champion alias"| ML["qj-mlflow: small VM<br/>experiments + model registry"]
-  Ctl -->|"which judge is champion?"| ML
-  Pipe --- B[("Cloud Storage bucket<br/>data (DVC), results, models")]
-  Ctl --- B
+  subgraph retrain["A retrain"]
+    direction LR
+    GH["GitHub Actions<br/>retrain workflow"] -->|"2. start cycle k"| Pipe["qj-pipeline: GPU VM (1x L4)<br/>train, gate, quantize"]
+    Pipe -->|"3. register the new judge"| ML["qj-mlflow<br/>model registry"]
+  end
+  Ctl -->|"1. retrain batch k"| GH
+  ML -->|"4. new champion? swap it in"| Ctl
 ```
+
+Two terms you'll hear constantly:
+
+- The **controller** is a program on the serving VM that runs the loop. For each batch it plays
+  the batch's prompts to the API as if they were users (the **load generator**), checks for drift
+  and accuracy, and decides whether to retrain.
+- A **cycle** is one retrain job on the pipeline VM: train a new judge, run the gate, quantize,
+  and register the result.
+
+**MLflow** records every training run and holds the **model registry** (every judge version);
+**DVC** versions the data, so every model traces back to the exact batches it saw. **Prometheus**
+collects metrics and **Grafana** shows them as dashboards.
+
+Not drawn: a Cloud Storage bucket holds the data, job results and model files for every
+machine, and Prometheus and Grafana run on the serving VM.
 
 Everything runs on Google Cloud. No VM accepts traffic from the internet; we reach Grafana,
 MLflow and the API through SSH tunnels. GitHub reaches Google Cloud with short-lived
@@ -185,7 +202,7 @@ sequenceDiagram
   A->>J: score each (conversation + answer)
   J-->>A: 4 scores
   A-->>U: highest-scoring answer
-  Note over A: logs domain, language, length,<br/>scores and an embedding for drift
+  Note over A,C: logs domain, language, length,<br/>scores and an embedding (for drift)
 ```
 
 The API also labels each prompt with its language (fastText) and domain (a small classifier on
@@ -197,13 +214,17 @@ prompt embeddings, 86% accurate), because real traffic doesn't come labelled.
 flowchart TD
   T["Replay batch k's prompts<br/>(1,000 requests)"] --> D["Drift report<br/>(Evidently + domain-mix shift)"]
   D --> A["Accuracy check<br/>(judge vs batch k's labels)"]
-  A --> Q{"Mix shift ≥ 0.30<br/>or accuracy down > 3 pts?"}
+  A --> Q{"Mix shift ≥ 0.30 or<br/>accuracy drop > 3 pts?"}
   Q -->|no| N["Next batch"]
   Q -->|yes| R["Trigger the retrain workflow"]
   R --> G{"Gate"}
   G -->|pass| S["Swap in the new judge,<br/>rebuild the drift reference"] --> N
   G -->|fail| K["Old judge keeps serving"] --> N
 ```
+
+The **drift report** uses **Evidently**, an open-source library that compares two sets of
+traffic feature by feature: predicted domain and language, prompt length, the judge's scores, and
+prompt embeddings. It needs no labels.
 
 **What triggers a retrain, and why.** We planned to retrain when accuracy dropped. Our
 feasibility check showed that doesn't happen here: the first judge, trained on general and STEM,
@@ -213,7 +234,9 @@ knows code and many languages). An accuracy trigger would never fire. So:
 - **Drift triggers the retrain:** when the predicted domain mix of the traffic has moved
   **0.30** or more from the mix the serving judge was trained on. The measure is total variation
   distance: the share of traffic that would have to change domain to make the two mixes equal.
-- **Accuracy is a safety net:** a drop of more than 3 points also triggers a retrain.
+- **Accuracy is a safety net:** each judge has a **reference accuracy**, its accuracy on pairs
+  that look like its training data but were never trained on. If accuracy on a new batch falls
+  more than 3 points below it, a retrain starts too.
 - **The gate decides whether the retrain ships.** The trigger can be generous because a retrain
   that doesn't help is never deployed.
 
@@ -228,13 +251,14 @@ flowchart TD
   New["New judge (FP16)"] --> P1{"Part 1: better than<br/>the deployed judge?"}
   P1 -->|"no"| Rej["Rejected: logged in MLflow,<br/>deployed judge keeps serving"]
   P1 -->|"yes"| Q["Quantize to INT8 and INT4"]
-  Q --> P2{"Part 2: cheapest version within 1 point<br/>of the new FP16 and not slower"}
+  Q --> P2["Part 2: ship the cheapest version<br/>within 1 point of the new FP16<br/>and not slower"]
   P2 --> Ship["Register in MLflow,<br/>move the champion alias"]
 ```
 
 Part 1 has three checks. The new judge must:
 
-1. be **confirmed better** on the newest batch's held-out 500 pairs (that's why we retrained),
+1. be **confirmed better** on 500 pairs of the newest batch that were kept out of training
+   (that new data is why we retrained),
 2. be **no more than 0.5 points worse** on the fixed evaluation set, with no domain down more
    than 2 points (so it didn't forget something),
 3. **beat the simple baselines** (catches a broken training run).
@@ -248,8 +272,8 @@ Part 2 tries INT4 first, then INT8, and ships the first that passes; FP16 ships 
 ### Deploying and rolling back
 
 The registry (MLflow) holds every judge version, with two aliases: `champion` (the one to serve)
-and `previous`. The controller checks the alias before each batch; when it has moved, it does a **blue/green swap**:
-start the new judge in a second vLLM process, check it answers, point the API at it, wait for
+and `previous`. The controller checks the alias before each batch; when it has moved, it does a
+**blue/green swap**: start the new judge in a second vLLM process, check it answers, point the API at it, wait for
 in-flight requests on the old judge to finish, then stop the old one. We tested this under load:
 500 requests, 0 failed. Rollback is one command: `qj model rollback`.
 
@@ -265,7 +289,7 @@ These make good presentation material; real projects hit the same problems.
   traffic per retrain.
 - **GPUs sold out.** L4s are often unavailable in a zone for hours. The pipeline VM can rebuild
   itself in any of about 30 zones (it holds only caches); the serving VM moves with a snapshot of
-  its disk. The serving VM now runs in London, the pipeline VM in the Netherlands.
+  its disk. Both have already had to move to Europe to find free GPUs.
 - **A swap lost requests.** Our first judge swap under load lost 8 of 500 requests: the old judge
   was stopped while requests were still using it. We added request draining; the rerun lost 0.
 - **The credits ran out mid-replay.** The education credit ran out during the first retrain and
@@ -275,7 +299,7 @@ These make good presentation material; real projects hit the same problems.
 
 The controller replays batches 2 to 8, unattended, retraining when the mix shifts. Its record
 (every batch's drift, accuracy, decision and gate outcome, plus a timeline figure) is generated
-by `qj report replay` into [reports/replay.md](reports/replay.md).
+by `qj report replay` into `reports/replay.md` once the replay ends.
 
 **Status on 1 December, 04:30 UTC:** batches 2 to 4 are done and the first retrain is training.
 
@@ -355,11 +379,12 @@ serves. The gate guarantees a retrain only ships if it is better, so retraining 
 per-domain checks, and the baselines. We tested it with a deliberately broken judge.
 
 **What happens if the new judge is bad in production anyway?** `qj model rollback` makes the
-previous version the champion, and the controller swaps it back at the start of the next batch (it checks the
-champion before each batch and after each retrain).
+previous version the champion, and the controller swaps it back at the start of the next
+batch.
 
 **How much did it cost?** Our estimate is $30 to $50 of GPU and storage up to the replay; the
-exact number, from the billing reports, goes in the README. GPUs run only when needed, and VMs stop after each job.
+exact number, from the billing reports, goes in the README. GPUs run only when needed, and VMs
+stop after each job.
 
 **What would you do with more time?** Two GPUs (no traffic gap during retrains), real user
 traffic instead of a replay, and a canary rollout instead of an all-at-once swap.
@@ -376,7 +401,7 @@ traffic instead of a replay, and a canary rollout instead of an all-at-once swap
 | vLLM | The fast inference server we use for both models |
 | Drift | Incoming data no longer looks like the training data |
 | Mix shift | How far the traffic's domain mix moved from the training mix (0 to 1); retrain at 0.30 |
-| Reference accuracy | The judge's accuracy on held-out data that looks like its training data |
+| Reference accuracy | The judge's accuracy on pairs like its training data that it never trained on |
 | Gate | The checks a new judge must pass to ship |
 | Paired test | Comparing two judges on the same pairs, counting only disagreements |
 | Champion | The registry alias for the judge that should be serving |
@@ -390,7 +415,7 @@ traffic instead of a replay, and a canary rollout instead of an all-at-once swap
 | --- | --- |
 | How to run everything | [README.md](README.md) |
 | All result tables | [reports/tables.md](reports/tables.md) |
-| The replay record | [reports/replay.md](reports/replay.md) (after the replay ends) |
+| The replay record | `reports/replay.md` (written when the replay ends) |
 | The data analysis | [reports/eda.md](reports/eda.md) |
 | The feasibility checks | [reports/feasibility.md](reports/feasibility.md) |
 | Every design decision | [PLAN.md](PLAN.md), section 7 |
