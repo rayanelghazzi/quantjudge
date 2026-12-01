@@ -301,13 +301,14 @@ The controller replays batches 2 to 8, unattended, retraining when the mix shift
 (every batch's drift, accuracy, decision and gate outcome, plus a timeline figure) is generated
 by `qj report replay` into `reports/replay.md` once the replay ends.
 
-**Status on 1 December, 04:30 UTC:** batches 2 to 4 are done and the first retrain is training.
+**Status on 1 December, 05:45 UTC:** batches 2 to 4 are done, and the first automatic retrain
+has finished: the gate **rejected** it.
 
 | Batch | Mix shift | Accuracy (judge v1, reference 69.7%) | Decision |
 | --- | --- | --- | --- |
 | 2 | 0.18 | 70.6% | no retrain |
 | 3 | 0.24 | 72.1% | no retrain |
-| 4 | 0.36 | 71.2% | **retrain** (mix shift over 0.30) |
+| 4 | 0.36 | 71.2% | **retrain** (mix shift over 0.30): **rejected** by the gate, +1.6 points not confirmed |
 
 Notice that accuracy went *up* as the traffic drifted, exactly as the feasibility check
 predicted. The final numbers, the figure and the gate outcomes will replace this table when the
