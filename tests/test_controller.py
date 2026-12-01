@@ -308,3 +308,21 @@ def test_a_result_older_than_the_request_is_ignored(world, tmp_path):
     world.results = {}
     ctrl.deps.read_result = lambda name: next(answers)
     assert ctrl.wait_for_cycle(3, requested_at=world.clock) == fresh
+
+
+def test_a_finished_batch_is_never_replayed(world, tmp_path):
+    """The resume bug of 2026-12-01: the state said batch 4 was next although its retrain had
+    finished. The controller must move on to batch 5, not replay batch 4 and retrain again."""
+    ctrl = controller(world, tmp_path, end_batch=3)
+    ctrl.run()
+    state = State.load(tmp_path / "state.json")
+    assert any(e["type"] == "retrain_finished" and e["batch"] == 3 for e in state.events)
+    state.next_batch, state.pending = 3, None  # what the broken resume left behind
+    state.save(tmp_path / "state.json")
+    dispatched = len(world.dispatched)
+    reports = controller(world, tmp_path, end_batch=4).run()
+    assert [r["batch"] for r in reports] == [4]
+    assert len(world.dispatched) == dispatched + (1 if reports[0]["retrain_reasons"] else 0)
+    assert world.dispatched.count(3) == 1
+    kinds = [e["type"] for e in State.load(tmp_path / "state.json").events]
+    assert "skipped_finished" in kinds

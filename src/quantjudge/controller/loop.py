@@ -237,6 +237,25 @@ class Controller:
         self.deps.log_batch(k, report)
         return report
 
+    def _skip_finished_batches(self) -> None:
+        """Never replay a batch the event log shows as finished (its decision was "no retrain", or
+        its retrain finished). Guards the resume paths: on 2026-12-01 a restarted controller
+        finished batch 4's retrain, then replayed batch 4 and started a second retrain."""
+        done = {
+            e["batch"]
+            for e in self.state.events
+            if e.get("batch") is not None
+            and (
+                e["type"] == "retrain_finished"
+                or (e["type"] == "decision" and not e.get("retrain"))
+            )
+        }
+        start = self.state.next_batch
+        while self.state.next_batch in done:
+            self.state.next_batch += 1
+        if self.state.next_batch != start:
+            self._event("skipped_finished", batches=list(range(start, self.state.next_batch)))
+
     def run(self) -> list[dict[str, Any]]:
         reports = []
         pending = self.state.pending
@@ -250,6 +269,7 @@ class Controller:
                 self.state.save(self.state_path)
         if self.deps.registry.champion() is None:
             self.retrain(1)
+        self._skip_finished_batches()
         while self.state.next_batch <= self.cfg.end_batch:
             k = self.state.next_batch
             reports.append(self.run_batch(k))
