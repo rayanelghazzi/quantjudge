@@ -18,12 +18,16 @@ OLD_ZONE="$(gc compute instances list --filter="name=$VM" --format='value(zone.b
 [[ -n "$OLD_ZONE" ]] || { echo "$VM not found" >&2; exit 1; }
 [[ "$(gc compute instances describe $VM --zone "$OLD_ZONE" --format='value(status)')" == TERMINATED ]] \
   || { echo "$VM must be stopped first" >&2; exit 1; }
-# The US first: the bucket, MLflow and the image registry are in us-central1.
+# The US first: the bucket, MLflow and the image registry are in us-central1. Asia last: the
+# replay's traffic starts on this VM, so the region does not change request latency.
 CANDIDATE_ZONES="${CANDIDATE_ZONES:-us-central1-a us-central1-b us-east4-a us-east4-c us-east1-b \
 us-east1-c us-east1-d us-west1-a us-west1-b us-west1-c us-west4-a us-west4-c \
 northamerica-northeast2-a northamerica-northeast2-b northamerica-northeast1-b \
 northamerica-northeast1-c europe-west4-a europe-west4-b europe-west4-c europe-west1-b \
-europe-west1-c europe-west2-a europe-west2-b europe-west3-a europe-west3-b}"
+europe-west1-c europe-west2-a europe-west2-b europe-west3-a europe-west3-b \
+asia-northeast3-a asia-northeast3-b asia-northeast1-a asia-northeast1-b asia-northeast1-c \
+asia-east1-a asia-east1-b asia-east1-c asia-southeast1-a asia-southeast1-b asia-southeast1-c \
+asia-south1-a asia-south1-b asia-south1-c}"
 
 # SNAP=<name>: reuse a snapshot made by an earlier run (the old disk must not have changed since).
 # PASSES / PASS_GAP_MIN: L4s often sell out everywhere for hours; also retry the old zone each pass.
