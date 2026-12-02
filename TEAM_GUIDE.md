@@ -358,13 +358,11 @@ real system**, captured once the replay has finished.
 **The recorded walkthrough (about 2.5 minutes),** in this order. Each step is a screenshot (or a
 short screen recording) taken from the real run, in `reports/figures/demo/`:
 
-1. **Grafana, loop dashboard:** shown on the replay slide itself, as the mix-shift panel
-   ([cropped](reports/figures/demo/grafana-loop-mixshift.png) from the
-   [full dashboard](reports/figures/demo/grafana-loop.png)), going red past 0.30. The full
-   dashboard was cut as its own slide: it repeated the replay chart, and its "reference accuracy"
-   tile still shows v1's 69.7%. *Say:* "the same run, live in Grafana; when the mix moves past
-   0.30, the loop retrains on its own." The retrain itself (a GitHub Actions workflow: tests,
-   pause serving, train and gate, resume) is a sentence on the loop slide.
+1. **Grafana, loop dashboard** ([captured](reports/figures/demo/grafana-loop.png)): not a slide
+   of its own. It repeated the replay chart, and its "reference accuracy" tile still shows v1's
+   69.7%. The replay slide says the run was tracked live in Grafana; keep the screenshot for
+   questions. The retrain itself (a GitHub Actions workflow: tests, pause serving, train and
+   gate, resume) is a sentence on the loop slide.
 2. **The gate's decisions:** the deck's chart of the four replay retrains (estimate and 90%
    range; three cross zero and were rejected, batch 7's doesn't). *Say:* "a retrain only ships if
    the paired test confirms it is better."
