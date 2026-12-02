@@ -11,10 +11,25 @@ Budget: $100 without asking the owner. Rates are on-demand estimates for us-cent
 
 ## Wrap-up (2026-12-02)
 
-**Total spend:** not available from the command line (no billing export is set up). Read it in
-the Cloud console under Billing → Reports, for both billing accounts the project used: the
-education account (closed 2026-12-01 when its credit ran out) and the account linked after it
-(upgraded from a free trial on 2026-12-01, because free-trial accounts get no GPUs).
+**Total spend: $241.45 of usage, all covered by credits ($0.00 paid).** From Billing → Reports
+(read by the owner on 2026-12-02; the console can lag by up to a day):
+
+| Product (console name) | Education account, Nov 25 – Dec 1 | Trial account, Dec 1 – 2 | Total |
+| --- | ---: | ---: | ---: |
+| Persistent Disk | $33.56 | $185.14 | $218.70 |
+| Compute Engine | $16.06 | $5.32 | $21.38 |
+| Artifact Registry | $0.38 | $0.47 | $0.85 |
+| Network Analyzer, Network Topology, Performance Dashboards | $0.44 | $0.08 | $0.52 |
+| Cloud Interconnect | $0.00 | $0.00 | $0.00 |
+| **Usage** | **$50.44** | **$191.01** | **$241.45** |
+| Credits | −$50.44 | −$191.01 | −$241.45 |
+| **Paid** | **$0.00** | **$0.00** | **$0.00** |
+
+The education account ("Billing Account for Education") held a $50 credit, which ran out on
+2026-12-01 and closed the account. The project then moved to the owner's other account, which had
+the $300 free-trial credit (upgraded to paid the same day, because free-trial accounts get no
+GPUs). Persistent Disk is 91% of the total; the console's product grouping can't be split further
+without a billing export, which isn't set up. The deck's backup cost slide charts this table.
 
 **State after the replay:** `qj-serve` (g2-standard-4) and `qj-pipeline` (g2-standard-8) are
 stopped, so they cost nothing for compute; `qj-mlflow` (e2-micro, free tier) keeps running so

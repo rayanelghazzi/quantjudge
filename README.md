@@ -134,8 +134,8 @@ zone (it only holds caches); `infra/relocate_serve.sh` moves the serving VM with
 ## Costs
 
 [infra/cost_log.md](infra/cost_log.md) lists what still costs money while idle (about $50 a month,
-mostly the two stopped GPU VMs' disks) and what can be deleted; the total spend is read from the
-billing console. GPU work runs on on-demand L4s (about $0.71 an hour for
+mostly the two stopped GPU VMs' disks) and what can be deleted. The whole project billed $241.45
+(Nov 25 to Dec 2), 91% of it persistent disk, all covered by credits. GPU work runs on on-demand L4s (about $0.71 an hour for
 the serving VM, a `g2-standard-4`); VMs stop when their job ends.
 
 ## Limitations
