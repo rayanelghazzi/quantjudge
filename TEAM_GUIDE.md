@@ -374,7 +374,7 @@ short screen recording) taken from the real run, in `reports/figures/demo/`:
 
 Keep the recording on a laptop, not online, so the talk depends on nothing but the slides.
 
-**The live demo (about 45 seconds, after the swap slide).** One real best-of-N request to judge v2
+**The live demo (about 45 seconds, right after the idea slide, by the first speaker).** One real best-of-N request to judge v2
 on `qj-serve`: the page shows the four answers, the judge's score for each, the time for each step,
 and which answer was sent. It's the only live part of the talk; the loop stays recorded.
 
