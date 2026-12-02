@@ -191,3 +191,76 @@ def test_swap_waits_for_the_old_judges_requests_before_stopping_it(monkeypatch, 
     assert ("switch", "v2") in events[:stop]
     # The old judge is stopped only after a poll saw none of its requests left.
     assert events[stop - 1] == ("status", {"v1": 0})
+
+
+def test_a_judge_that_exits_while_starting_is_started_again(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from quantjudge.controller import swap
+
+    monkeypatch.setattr(
+        swap.httpx,
+        "get",
+        lambda url, timeout: SimpleNamespace(json=lambda: {"judge_version": None}),
+    )
+    monkeypatch.setattr(
+        swap.httpx,
+        "post",
+        lambda url, json, timeout: SimpleNamespace(raise_for_status=lambda: None),
+    )
+    tries = []
+
+    def wait_healthy(url, is_alive):
+        tries.append(url)
+        if len(tries) == 1:  # the chat model still holds the GPU memory it is profiling
+            raise RuntimeError("vLLM container exited before becoming healthy")
+
+    monkeypatch.setattr(swap, "wait_healthy", wait_healthy)
+    events = []
+
+    class Manager:
+        def start(self, spec):
+            events.append(("start", spec.name))
+
+        def stop(self, name):
+            events.append(("stop", name))
+
+        def is_running(self, name):
+            return True
+
+    class Judge:
+        def score(self, conv, answers):
+            return [0.0] * len(answers)
+
+    (tmp_path / "v1").mkdir()
+    (tmp_path / "v1" / ".path").write_text(str(tmp_path / "v1"))
+    (tmp_path / "v1" / ".complete").touch()
+    waits = []
+    s = swap.JudgeSwapper(
+        Manager(),
+        None,
+        lambda url, d: Judge(),
+        api_url="http://api",
+        models_dir=tmp_path,
+        image="vllm",
+        max_model_len=512,
+        sleep=waits.append,
+    )
+    url, _ = s.deploy(SimpleNamespace(version=1, source="unused"))
+    assert url == "http://127.0.0.1:8101"
+    assert events == [
+        ("start", "qj-judge-blue"),
+        ("stop", "qj-judge-blue"),
+        ("start", "qj-judge-blue"),
+    ]
+    assert waits == [60.0]
+
+    # It gives up after three tries.
+    tries.clear()
+    monkeypatch.setattr(
+        swap, "wait_healthy", lambda url, is_alive: (_ for _ in ()).throw(RuntimeError("exited"))
+    )
+    s.color = None
+    with pytest.raises(RuntimeError):
+        s.deploy(SimpleNamespace(version=1, source="unused"))
+    assert len(waits) == 3

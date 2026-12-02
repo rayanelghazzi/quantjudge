@@ -36,7 +36,11 @@ class JudgeSwapper:
         max_model_len: int,
         gpu_memory_utilization: float = 0.22,
         drain_timeout_s: float = 300.0,
+        start_attempts: int = 3,
+        retry_wait_s: float = 60.0,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        self.start_attempts, self.retry_wait_s, self.sleep = start_attempts, retry_wait_s, sleep
         self.manager, self.registry, self.judge_for = manager, registry, judge_for
         self.api_url = api_url
         self.models_dir = Path(models_dir)
@@ -68,10 +72,9 @@ class JudgeSwapper:
             max_model_len=self.max_model_len,
             gpu_memory_utilization=self.gpu_memory_utilization,
         )
-        self.manager.start(spec)
         url = f"http://127.0.0.1:{port}"
+        self._start(spec, url)
         try:
-            wait_healthy(url, is_alive=lambda: self.manager.is_running(spec.name))
             judge = self.judge_for(url, str(model_dir))
             scores = [judge.score(c, a) for c, a in SMOKE]
             if not np.isfinite(np.asarray(scores, dtype=float)).all():
@@ -93,6 +96,21 @@ class JudgeSwapper:
             self.manager.stop(f"qj-judge-{self.color}")
         self.color, self.url, self.model_dir = new_color, url, str(model_dir)
         return url, str(model_dir)
+
+    def _start(self, spec: VLLMSpec, url: str) -> None:
+        """Start the judge's vLLM container, retrying if it exits while starting. Right after the
+        VM boots, the chat model's vLLM is still claiming GPU memory, and the judge's vLLM exits
+        on its startup memory check (seen 2026-12-02; it crashed the controller after a retrain)."""
+        for attempt in range(1, self.start_attempts + 1):
+            self.manager.start(spec)
+            try:
+                wait_healthy(url, is_alive=lambda: self.manager.is_running(spec.name))
+                return
+            except Exception:
+                self.manager.stop(spec.name)
+                if attempt == self.start_attempts:
+                    raise
+                self.sleep(self.retry_wait_s)
 
     def _drain(self, version: str, poll_s: float = 1.0) -> None:
         """Wait until no request started on the old judge is still running (or time out)."""
