@@ -526,7 +526,7 @@ running.
 
 ## 3a. Status
 
-Updated 2026-12-01.
+Updated 2026-12-02.
 
 | Phase | State |
 | --- | --- |
@@ -539,8 +539,8 @@ Updated 2026-12-01.
 | 6 | Done. `qj-serve` (g2-standard-4, `us-central1-c`) serves a best-of-N answer through the IAP tunnel. Swap under load (`qj serve judge`, v1 INT8 to v1 FP16, 500 best-of-4 requests at concurrency 8): 0 failed after adding request draining (the first try lost 8, the in-flight requests). Grafana service dashboard: [reports/figures/grafana-service-swap.jpg](reports/figures/grafana-service-swap.jpg). v1's FP16 model was merged from its adapter and logged to its MLflow run as `fp16/`. |
 | 8 | Done (2026-12-01). Live replay on `qj-serve` (`europe-west2-a`): batches 2 and 3 no retrain (mix shift 0.18, 0.24); batch 4 (0.36) retrained automatically, and the gate rejected the new judge: +1.6 points on the newest data, lower bound −0.4, not confirmed (MLflow run `549a1ff4536c40468c5e4d469ec5eb7b`). The retrain workflow paused and resumed serving. The first dispatch was cut off when the education billing account closed; the project moved to another billing account and the cycle was re-dispatched. Incident: after the cycle, the resumed controller replayed batch 4 and requested a second retrain (06:05 UTC). That run was cancelled before it trained anything, but cancelling it also skipped its "resume serving" step, so `qj-serve` stayed stopped. Cause, confirmed when it happened again after batch 5's retrain: right after `qj-serve` boots, the chat model's vLLM is still claiming GPU memory, so the judge's vLLM exits on its startup memory check; the controller (which had already cleared `pending`) crashed, and its restarted container replayed the batch. Fixes: the controller never replays a batch the event log shows as finished (`64dbd9f`; after batch 5 it skipped the batch as intended), and the swap starts the judge's vLLM up to three times (`c70237c`). The duplicate batch 4 events were removed from the state (backup kept on the VM). Starting `qj-serve` again needed a paid billing account (free-trial accounts get no GPUs) and a move to `us-east4-c`; the replay resumed at batch 5 on 2026-12-01 at 21:30 UTC. Batch 5 (mix shift 0.47) retrained and the gate rejected it: 73.0% against the champion's 74.2% on batch 5's gate slice (MLflow run `ab01dccf85c64222b70f185ab55f999e`). No L4 was free in `us-east4-c` to restart serving, so `qj-serve` moved again, to `asia-northeast3-a` (Seoul); the replay's traffic starts on that VM, so its region does not change latency. |
 | 9 | Done, with the cost columns measured through the API on `qj-serve` ($0.157 per 1,000 requests at N = 1, $0.315 at N = 8, at $0.7068/hour); see [reports/tables.md](reports/tables.md), table 3. At N = 8 the FP16 judge gains +0.14 reference score over a random pick (64% of the reference judge's own gain); INT8 +0.13, INT4 +0.13. MLflow run `5e2e3520917d4dbda234e8f13af301f6`. |
-| 8, 10, 11 | Next. With a GPU quota of 1 (increase rejected twice), serving pauses during each retrain: the retrain workflow stops `qj-serve`, runs the cycle, and starts it again; the controller saves the retrain in progress and resumes it after the restart (decided 2026-11-30). The replay's traffic has a gap of about 3 hours per retrain. |
-| 10, 11 (prepared) | Built before the replay, tested on the simulated controller: `qj report replay` writes `reports/replay.md`, `reports/replay.json` and `reports/figures/replay.png` from the event log (the controller now mirrors its state to `results/replay-state.json`) and the cycles' gate results; `scripts/demo_one_cycle.sh` reruns one batch from the saved state (`qj report demo-state`, `qj model promote`); the README is written except the replay's results and the total cost. `infra/relocate_serve.sh` moves `qj-serve` to a zone with a free L4, keeping its disk. |
+| 10 | Done (2026-12-02). The replay finished at 07:53 UTC: 7 batches, 7,000 requests (19 failed), 4 automatic retrains (batches 4 to 7), 3 rejected by the gate (+1.6, −1.2, +0.6 points on the newest batch, not confirmed) and 1 shipped: batch 7's judge, +4.4 points (lower bound +2.4), deployed as v2 in INT4 (within 0.5 points of FP16, 218 against 251 ms); MLflow run `ebc6f0be83d14b7695012db3c53c1f3d`. v2 scored 76.5% on batch 8 (mix shift 0.23, no retrain). Record: [reports/replay.md](reports/replay.md). Demo screenshots in `reports/figures/demo/` (Grafana loop and service dashboards, MLflow registry); the GitHub Actions run still needs capturing by someone signed in. The loop dashboard now reads its gauges over the whole time range (`max_over_time`), since they live in the controller process. Deck and TEAM_GUIDE.md updated. |
+| 11 | Done (2026-12-02) except the billing total: README, PLAN.md and TEAM_GUIDE.md final pass; VMs stopped; [infra/cost_log.md](infra/cost_log.md) lists what can be deleted, for the owner to decide. |
 
 Changes made while building:
 - Gate: "not worse than deployed" tolerates a confirmed drop of up to 0.5 points
@@ -572,6 +572,10 @@ Changes made while building:
   its request; `qj-serve`'s startup script resumes a replay marked active by `start_replay.sh`.
 - `qj job cycle --max-train-pairs N` is the forced gate test: no warm start, never deploys,
   result `cycle-<k>-forced`.
+- Controller: never replays a batch its event log shows as finished, and retries starting the
+  judge's vLLM (it can fail its startup memory check while the chat model loads after a boot).
+- `infra/relocate_serve.sh` also tries Asian L4 zones; the replay's traffic starts on the serving
+  VM, so its region does not change request latency.
 
 ## 4. Order and dependencies
 

@@ -1,6 +1,6 @@
 # quantjudge: high-level plan
 
-CSC2701H course project · Last updated: 2026-11-12
+CSC2701H course project · Last updated: 2026-12-02
 
 This is the plan we work from. Keep it short and current: when a decision changes, update the
 "Decisions" section and anything it affects. Detailed implementation steps live in a separate
@@ -34,8 +34,16 @@ Due: early December 2026 (exact date to be confirmed).
 pool, not from the small judges the live loop produces (section 5, "Two kinds of judge").
 
 **Demo format.** Each cycle retrains, quantizes and evaluates, so a full replay of eight batches
-takes hours. The presentation shows one cycle live, and the full run as a recording of the
-dashboards and the MLflow history. We measure the real cycle time in stage 2.
+takes hours. We first planned to show one cycle live; the talk is 10 minutes, so nothing runs
+live: the demo is a recorded walkthrough of the real replay (dashboards, the gate's decisions,
+the MLflow registry). One cycle took about 2 to 3 hours on one L4.
+
+**Outcome (2026-12-02).** All of the above was delivered: the three tables are in
+[reports/tables.md](reports/tables.md), and the live loop's record is in
+[reports/replay.md](reports/replay.md). Over batches 2 to 8 the loop started four retrains on
+its own; the gate rejected three it could not confirm and shipped one (version 2, INT4), which
+scored 76.5% on the last batch. README.md summarizes the results; IMPLEMENTATION_PLAN.md
+records how each phase went.
 
 ## 3. Scope
 

@@ -1,0 +1,861 @@
+{
+  "summary": {
+    "batches": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "retrains": 4,
+    "deployed": 1,
+    "rejected": 3,
+    "unfinished": 0,
+    "first_version": 1,
+    "last_version": 2,
+    "hours": 29.922747133307986,
+    "retrain_hours": 11.443639342387518,
+    "finished": true,
+    "requests": 7000,
+    "failed_requests": 19
+  },
+  "batches": [
+    {
+      "batch": 2,
+      "served_version": 1,
+      "served_precision": "int8",
+      "started": 1796091652.8861582,
+      "ended": 1796091837.0173535,
+      "traffic": {
+        "sent": 1000,
+        "ok": 998,
+        "failed": 2,
+        "p50_s": 8.707325847999925,
+        "p95_s": 10.756643543899969
+      },
+      "mix_shift": 0.17550000000000002,
+      "mix_shift_threshold": 0.3,
+      "drift_share": 0.16666666666666666,
+      "embedding_auc": 0.5828,
+      "drifted": [
+        "domain"
+      ],
+      "accuracy": 0.7062742920599667,
+      "reference_accuracy": 0.697,
+      "drop": -0.009274292059966771,
+      "per_domain": {
+        "general": 0.7116759332803813,
+        "stem": 0.6727941176470589,
+        "code": 0.7148148148148148
+      },
+      "retrain_reasons": []
+    },
+    {
+      "batch": 3,
+      "served_version": 1,
+      "served_precision": "int8",
+      "started": 1796092782.5662553,
+      "ended": 1796092958.0693588,
+      "traffic": {
+        "sent": 1000,
+        "ok": 999,
+        "failed": 1,
+        "p50_s": 8.744173779999983,
+        "p95_s": 10.804654363799681
+      },
+      "mix_shift": 0.238,
+      "mix_shift_threshold": 0.3,
+      "drift_share": 0.3333333333333333,
+      "embedding_auc": 0.62428,
+      "drifted": [
+        "domain",
+        "language_group"
+      ],
+      "accuracy": 0.7205555555555555,
+      "reference_accuracy": 0.697,
+      "drop": -0.023555555555555552,
+      "per_domain": {
+        "general": 0.7191844300278035,
+        "stem": 0.6826568265682657,
+        "code": 0.7388888888888889,
+        "multilingual": 0.7777777777777778
+      },
+      "retrain_reasons": []
+    },
+    {
+      "batch": 4,
+      "served_version": 1,
+      "served_precision": "int8",
+      "started": 1796093930.9366105,
+      "ended": 1796103758.9391575,
+      "traffic": {
+        "sent": 1000,
+        "ok": 993,
+        "failed": 7,
+        "p50_s": 9.493629673999749,
+        "p95_s": 10.77195457500029
+      },
+      "mix_shift": 0.35800000000000004,
+      "mix_shift_threshold": 0.3,
+      "drift_share": 0.5,
+      "embedding_auc": 0.67498,
+      "drifted": [
+        "prompt_chars",
+        "domain",
+        "language_group"
+      ],
+      "accuracy": 0.7122222222222222,
+      "reference_accuracy": 0.697,
+      "drop": -0.015222222222222248,
+      "per_domain": {
+        "general": 0.7,
+        "stem": 0.6944444444444444,
+        "code": 0.7155555555555555,
+        "multilingual": 0.7592592592592593
+      },
+      "retrain_reasons": [
+        "mix_shift"
+      ],
+      "retrain_requested": 1796094107.1278572,
+      "resumed": 1796103755.1006036,
+      "retrain": {
+        "status": "rejected",
+        "chosen": null,
+        "version": null,
+        "hours": 2.681058694521586
+      },
+      "gate": {
+        "status": "rejected",
+        "chosen": null,
+        "version": null,
+        "run_id": "549a1ff4536c40468c5e4d469ec5eb7b",
+        "batches": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "failed_stage": "part 1 (new judge vs deployed)",
+        "failed_checks": [
+          "newest data: better than deployed: +1.6% (lower bound -0.4%)"
+        ],
+        "precision_checks_failed": [],
+        "new_gate_accuracy": 0.744,
+        "champion_gate_accuracy": 0.728
+      }
+    },
+    {
+      "batch": 5,
+      "served_version": 1,
+      "served_precision": "int8",
+      "started": 1796161542.7102282,
+      "ended": 1796176788.6103997,
+      "traffic": {
+        "sent": 1000,
+        "ok": 999,
+        "failed": 1,
+        "p50_s": 9.568963604999908,
+        "p95_s": 10.745661609399962
+      },
+      "mix_shift": 0.4645,
+      "mix_shift_threshold": 0.3,
+      "drift_share": 0.5,
+      "embedding_auc": 0.7363,
+      "drifted": [
+        "best_score",
+        "domain",
+        "language_group"
+      ],
+      "accuracy": 0.7236111111111111,
+      "reference_accuracy": 0.697,
+      "drop": -0.02661111111111114,
+      "per_domain": {
+        "general": 0.6912378303198887,
+        "stem": 0.6795580110497238,
+        "code": 0.7157407407407408,
+        "multilingual": 0.8222222222222222
+      },
+      "retrain_reasons": [
+        "mix_shift"
+      ],
+      "retrain_requested": 1796161721.505895,
+      "resumed": 1796176782.5042439,
+      "retrain": {
+        "status": "rejected",
+        "chosen": null,
+        "version": null,
+        "hours": 4.185306806895468
+      },
+      "gate": {
+        "status": "rejected",
+        "chosen": null,
+        "version": null,
+        "run_id": "ab01dccf85c64222b70f185ab55f999e",
+        "batches": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "failed_stage": "part 1 (new judge vs deployed)",
+        "failed_checks": [
+          "newest data: better than deployed: -1.2% (lower bound -3.2%)"
+        ],
+        "precision_checks_failed": [],
+        "new_gate_accuracy": 0.73,
+        "champion_gate_accuracy": 0.742
+      }
+    },
+    {
+      "batch": 6,
+      "served_version": 1,
+      "served_precision": "int8",
+      "started": 1796178039.3342998,
+      "ended": 1796185081.7855785,
+      "traffic": {
+        "sent": 1000,
+        "ok": 994,
+        "failed": 6,
+        "p50_s": 9.631909546000003,
+        "p95_s": 10.943105275300029
+      },
+      "mix_shift": 0.5445,
+      "mix_shift_threshold": 0.3,
+      "drift_share": 0.6666666666666666,
+      "embedding_auc": 0.79132,
+      "drifted": [
+        "prompt_chars",
+        "best_score",
+        "domain",
+        "language_group"
+      ],
+      "accuracy": 0.7205555555555555,
+      "reference_accuracy": 0.697,
+      "drop": -0.023555555555555552,
+      "per_domain": {
+        "general": 0.687037037037037,
+        "stem": 0.6944444444444444,
+        "code": 0.7444444444444445,
+        "multilingual": 0.7388888888888889
+      },
+      "retrain_reasons": [
+        "mix_shift"
+      ],
+      "retrain_requested": 1796178230.6493537,
+      "resumed": 1796185075.845576,
+      "retrain": {
+        "status": "rejected",
+        "chosen": null,
+        "version": null,
+        "hours": 1.9030933957629734
+      },
+      "gate": {
+        "status": "rejected",
+        "chosen": null,
+        "version": null,
+        "run_id": "88736f355a514810961f795eff053707",
+        "batches": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "failed_stage": "part 1 (new judge vs deployed)",
+        "failed_checks": [
+          "newest data: better than deployed: +0.6% (lower bound -1.4%)"
+        ],
+        "precision_checks_failed": [],
+        "new_gate_accuracy": 0.736,
+        "champion_gate_accuracy": 0.73
+      }
+    },
+    {
+      "batch": 7,
+      "served_version": 1,
+      "served_precision": "int8",
+      "started": 1796186231.7610068,
+      "ended": 1796196050.834532,
+      "traffic": {
+        "sent": 1000,
+        "ok": 1000,
+        "failed": 0,
+        "p50_s": 9.269739829999963,
+        "p95_s": 10.941529610450058
+      },
+      "mix_shift": 0.61,
+      "mix_shift_threshold": 0.3,
+      "drift_share": 0.6666666666666666,
+      "embedding_auc": 0.8236399999999999,
+      "drifted": [
+        "prompt_chars",
+        "best_score",
+        "domain",
+        "language_group"
+      ],
+      "accuracy": 0.7155555555555555,
+      "reference_accuracy": 0.697,
+      "drop": -0.018555555555555547,
+      "per_domain": {
+        "general": 0.6333333333333333,
+        "stem": 0.6722222222222223,
+        "code": 0.7555555555555555,
+        "multilingual": 0.7523809523809524
+      },
+      "retrain_reasons": [
+        "mix_shift"
+      ],
+      "retrain_requested": 1796186423.7849293,
+      "resumed": 1796196045.790817,
+      "retrain": {
+        "status": "deployed",
+        "chosen": "int4",
+        "version": 2,
+        "hours": 2.6741804452074898
+      },
+      "gate": {
+        "status": "deployed",
+        "chosen": "int4",
+        "version": 2,
+        "run_id": "ebc6f0be83d14b7695012db3c53c1f3d",
+        "batches": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "failed_stage": null,
+        "failed_checks": [],
+        "precision_checks_failed": [],
+        "new_gate_accuracy": 0.766,
+        "champion_gate_accuracy": 0.722
+      }
+    },
+    {
+      "batch": 8,
+      "served_version": 2,
+      "served_precision": "int4",
+      "started": 1796197757.7606695,
+      "ended": 1796197990.641898,
+      "traffic": {
+        "sent": 1000,
+        "ok": 998,
+        "failed": 2,
+        "p50_s": 9.923329032499964,
+        "p95_s": 11.347503121450005
+      },
+      "mix_shift": 0.22949999999999998,
+      "mix_shift_threshold": 0.3,
+      "drift_share": 0.3333333333333333,
+      "embedding_auc": 0.6089496969696969,
+      "drifted": [
+        "domain",
+        "language_group"
+      ],
+      "accuracy": 0.7654081066074403,
+      "reference_accuracy": 0.735,
+      "drop": -0.03040810660744031,
+      "per_domain": {
+        "general": 0.721606648199446,
+        "stem": 0.7666666666666667,
+        "code": 0.7833333333333333,
+        "multilingual": 0.7736111111111111
+      },
+      "retrain_reasons": []
+    }
+  ],
+  "events": [
+    {
+      "time": 1796090274.1529498,
+      "type": "deployed",
+      "version": 1,
+      "precision": "int8"
+    },
+    {
+      "time": 1796090719.8488686,
+      "type": "reference_built",
+      "tag": "ref-v1",
+      "version": 1
+    },
+    {
+      "time": 1796091652.8861582,
+      "type": "traffic",
+      "batch": 2,
+      "tag": "b2",
+      "sent": 1000,
+      "ok": 998,
+      "failed": 2,
+      "seconds": 931.386555785,
+      "p50_s": 8.707325847999925,
+      "p95_s": 10.756643543899969
+    },
+    {
+      "time": 1796091661.3997295,
+      "type": "drift",
+      "batch": 2,
+      "mix_shift": 0.17550000000000002,
+      "mix_shift_threshold": 0.3,
+      "drift_share": 0.16666666666666666,
+      "embedding_auc": 0.5828,
+      "drifted": [
+        "domain"
+      ]
+    },
+    {
+      "time": 1796091835.5883596,
+      "type": "accuracy",
+      "batch": 2,
+      "accuracy": 0.7062742920599667,
+      "reference": 0.697,
+      "drop": -0.009274292059966771,
+      "retrain": false,
+      "per_domain": {
+        "general": 0.7116759332803813,
+        "stem": 0.6727941176470589,
+        "code": 0.7148148148148148
+      }
+    },
+    {
+      "time": 1796091837.0173535,
+      "type": "decision",
+      "batch": 2,
+      "retrain": false,
+      "reasons": []
+    },
+    {
+      "time": 1796092782.5662553,
+      "type": "traffic",
+      "batch": 3,
+      "tag": "b3",
+      "sent": 1000,
+      "ok": 999,
+      "failed": 1,
+      "seconds": 941.2418095410001,
+      "p50_s": 8.744173779999983,
+      "p95_s": 10.804654363799681
+    },
+    {
+      "time": 1796092784.899938,
+      "type": "drift",
+      "batch": 3,
+      "mix_shift": 0.238,
+      "mix_shift_threshold": 0.3,
+      "drift_share": 0.3333333333333333,
+      "embedding_auc": 0.62428,
+      "drifted": [
+        "domain",
+        "language_group"
+      ]
+    },
+    {
+      "time": 1796092956.610076,
+      "type": "accuracy",
+      "batch": 3,
+      "accuracy": 0.7205555555555555,
+      "reference": 0.697,
+      "drop": -0.023555555555555552,
+      "retrain": false,
+      "per_domain": {
+        "general": 0.7191844300278035,
+        "stem": 0.6826568265682657,
+        "code": 0.7388888888888889,
+        "multilingual": 0.7777777777777778
+      }
+    },
+    {
+      "time": 1796092958.0693588,
+      "type": "decision",
+      "batch": 3,
+      "retrain": false,
+      "reasons": []
+    },
+    {
+      "time": 1796093930.9366105,
+      "type": "traffic",
+      "batch": 4,
+      "tag": "b4",
+      "sent": 1000,
+      "ok": 993,
+      "failed": 7,
+      "seconds": 969.6636929880001,
+      "p50_s": 9.493629673999749,
+      "p95_s": 10.77195457500029
+    },
+    {
+      "time": 1796093933.2763684,
+      "type": "drift",
+      "batch": 4,
+      "mix_shift": 0.35800000000000004,
+      "mix_shift_threshold": 0.3,
+      "drift_share": 0.5,
+      "embedding_auc": 0.67498,
+      "drifted": [
+        "prompt_chars",
+        "domain",
+        "language_group"
+      ]
+    },
+    {
+      "time": 1796094103.924255,
+      "type": "accuracy",
+      "batch": 4,
+      "accuracy": 0.7122222222222222,
+      "reference": 0.697,
+      "drop": -0.015222222222222248,
+      "retrain": false,
+      "per_domain": {
+        "general": 0.7,
+        "stem": 0.6944444444444444,
+        "code": 0.7155555555555555,
+        "multilingual": 0.7592592592592593
+      }
+    },
+    {
+      "time": 1796094105.595055,
+      "type": "decision",
+      "batch": 4,
+      "retrain": true,
+      "reasons": [
+        "mix_shift"
+      ]
+    },
+    {
+      "time": 1796094107.1278572,
+      "type": "retrain_requested",
+      "batch": 4
+    },
+    {
+      "time": 1796097173.6874025,
+      "type": "resumed",
+      "batch": 4
+    },
+    {
+      "time": 1796103755.1006036,
+      "type": "resumed",
+      "batch": 4
+    },
+    {
+      "time": 1796103758.9391575,
+      "type": "retrain_finished",
+      "batch": 4,
+      "status": "rejected",
+      "chosen": null,
+      "version": null
+    },
+    {
+      "time": 1796103977.0518563,
+      "type": "deployed",
+      "version": 1,
+      "precision": "int8"
+    },
+    {
+      "time": 1796160566.6573012,
+      "type": "deployed",
+      "version": 1,
+      "precision": "int8"
+    },
+    {
+      "time": 1796161542.7102282,
+      "type": "traffic",
+      "batch": 5,
+      "tag": "b5",
+      "sent": 1000,
+      "ok": 999,
+      "failed": 1,
+      "seconds": 974.5590296559999,
+      "p50_s": 9.568963604999908,
+      "p95_s": 10.745661609399962
+    },
+    {
+      "time": 1796161550.9375365,
+      "type": "drift",
+      "batch": 5,
+      "mix_shift": 0.4645,
+      "mix_shift_threshold": 0.3,
+      "drift_share": 0.5,
+      "embedding_auc": 0.7363,
+      "drifted": [
+        "best_score",
+        "domain",
+        "language_group"
+      ]
+    },
+    {
+      "time": 1796161720.3564327,
+      "type": "accuracy",
+      "batch": 5,
+      "accuracy": 0.7236111111111111,
+      "reference": 0.697,
+      "drop": -0.02661111111111114,
+      "retrain": false,
+      "per_domain": {
+        "general": 0.6912378303198887,
+        "stem": 0.6795580110497238,
+        "code": 0.7157407407407408,
+        "multilingual": 0.8222222222222222
+      }
+    },
+    {
+      "time": 1796161721.0639908,
+      "type": "decision",
+      "batch": 5,
+      "retrain": true,
+      "reasons": [
+        "mix_shift"
+      ]
+    },
+    {
+      "time": 1796161721.505895,
+      "type": "retrain_requested",
+      "batch": 5
+    },
+    {
+      "time": 1796176782.5042439,
+      "type": "resumed",
+      "batch": 5
+    },
+    {
+      "time": 1796176788.6103997,
+      "type": "retrain_finished",
+      "batch": 5,
+      "status": "rejected",
+      "chosen": null,
+      "version": null
+    },
+    {
+      "time": 1796176931.0193288,
+      "type": "skipped_finished",
+      "batches": [
+        5
+      ]
+    },
+    {
+      "time": 1796177052.74387,
+      "type": "deployed",
+      "version": 1,
+      "precision": "int8"
+    },
+    {
+      "time": 1796178039.3342998,
+      "type": "traffic",
+      "batch": 6,
+      "tag": "b6",
+      "sent": 1000,
+      "ok": 994,
+      "failed": 6,
+      "seconds": 984.0265730829999,
+      "p50_s": 9.631909546000003,
+      "p95_s": 10.943105275300029
+    },
+    {
+      "time": 1796178048.767631,
+      "type": "drift",
+      "batch": 6,
+      "mix_shift": 0.5445,
+      "mix_shift_threshold": 0.3,
+      "drift_share": 0.6666666666666666,
+      "embedding_auc": 0.79132,
+      "drifted": [
+        "prompt_chars",
+        "best_score",
+        "domain",
+        "language_group"
+      ]
+    },
+    {
+      "time": 1796178226.2111857,
+      "type": "accuracy",
+      "batch": 6,
+      "accuracy": 0.7205555555555555,
+      "reference": 0.697,
+      "drop": -0.023555555555555552,
+      "retrain": false,
+      "per_domain": {
+        "general": 0.687037037037037,
+        "stem": 0.6944444444444444,
+        "code": 0.7444444444444445,
+        "multilingual": 0.7388888888888889
+      }
+    },
+    {
+      "time": 1796178228.4402492,
+      "type": "decision",
+      "batch": 6,
+      "retrain": true,
+      "reasons": [
+        "mix_shift"
+      ]
+    },
+    {
+      "time": 1796178230.6493537,
+      "type": "retrain_requested",
+      "batch": 6
+    },
+    {
+      "time": 1796185075.845576,
+      "type": "resumed",
+      "batch": 6
+    },
+    {
+      "time": 1796185081.7855785,
+      "type": "retrain_finished",
+      "batch": 6,
+      "status": "rejected",
+      "chosen": null,
+      "version": null
+    },
+    {
+      "time": 1796185129.7879791,
+      "type": "skipped_finished",
+      "batches": [
+        6
+      ]
+    },
+    {
+      "time": 1796185263.1849127,
+      "type": "deployed",
+      "version": 1,
+      "precision": "int8"
+    },
+    {
+      "time": 1796186231.7610068,
+      "type": "traffic",
+      "batch": 7,
+      "tag": "b7",
+      "sent": 1000,
+      "ok": 1000,
+      "failed": 0,
+      "seconds": 965.9289038969998,
+      "p50_s": 9.269739829999963,
+      "p95_s": 10.941529610450058
+    },
+    {
+      "time": 1796186240.1513445,
+      "type": "drift",
+      "batch": 7,
+      "mix_shift": 0.61,
+      "mix_shift_threshold": 0.3,
+      "drift_share": 0.6666666666666666,
+      "embedding_auc": 0.8236399999999999,
+      "drifted": [
+        "prompt_chars",
+        "best_score",
+        "domain",
+        "language_group"
+      ]
+    },
+    {
+      "time": 1796186419.1692736,
+      "type": "accuracy",
+      "batch": 7,
+      "accuracy": 0.7155555555555555,
+      "reference": 0.697,
+      "drop": -0.018555555555555547,
+      "retrain": false,
+      "per_domain": {
+        "general": 0.6333333333333333,
+        "stem": 0.6722222222222223,
+        "code": 0.7555555555555555,
+        "multilingual": 0.7523809523809524
+      }
+    },
+    {
+      "time": 1796186421.5934637,
+      "type": "decision",
+      "batch": 7,
+      "retrain": true,
+      "reasons": [
+        "mix_shift"
+      ]
+    },
+    {
+      "time": 1796186423.7849293,
+      "type": "retrain_requested",
+      "batch": 7
+    },
+    {
+      "time": 1796196045.790817,
+      "type": "resumed",
+      "batch": 7
+    },
+    {
+      "time": 1796196050.834532,
+      "type": "retrain_finished",
+      "batch": 7,
+      "status": "deployed",
+      "chosen": "int4",
+      "version": 2
+    },
+    {
+      "time": 1796196234.967261,
+      "type": "deployed",
+      "version": 2,
+      "precision": "int4"
+    },
+    {
+      "time": 1796196721.1746318,
+      "type": "reference_built",
+      "tag": "ref-v2",
+      "version": 2
+    },
+    {
+      "time": 1796197757.7606695,
+      "type": "traffic",
+      "batch": 8,
+      "tag": "b8",
+      "sent": 1000,
+      "ok": 998,
+      "failed": 2,
+      "seconds": 1031.590861064,
+      "p50_s": 9.923329032499964,
+      "p95_s": 11.347503121450005
+    },
+    {
+      "time": 1796197766.79544,
+      "type": "drift",
+      "batch": 8,
+      "mix_shift": 0.22949999999999998,
+      "mix_shift_threshold": 0.3,
+      "drift_share": 0.3333333333333333,
+      "embedding_auc": 0.6089496969696969,
+      "drifted": [
+        "domain",
+        "language_group"
+      ]
+    },
+    {
+      "time": 1796197988.214796,
+      "type": "accuracy",
+      "batch": 8,
+      "accuracy": 0.7654081066074403,
+      "reference": 0.735,
+      "drop": -0.03040810660744031,
+      "retrain": false,
+      "per_domain": {
+        "general": 0.721606648199446,
+        "stem": 0.7666666666666667,
+        "code": 0.7833333333333333,
+        "multilingual": 0.7736111111111111
+      }
+    },
+    {
+      "time": 1796197990.641898,
+      "type": "decision",
+      "batch": 8,
+      "retrain": false,
+      "reasons": []
+    },
+    {
+      "time": 1796197996.0426297,
+      "type": "replay_finished",
+      "batches": 8
+    }
+  ]
+}

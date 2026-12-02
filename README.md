@@ -32,12 +32,17 @@ it (+0.13 each). Serving costs $0.157 per 1,000 requests at N = 1 and $0.315 at 
 
 ![Best-of-N quality by N](reports/figures/bon.png)
 
-**The loop** ([reports/replay.md](reports/replay.md)): _the full replay of batches 2 to 8 is
-running; its record, figure (`reports/figures/replay.png`) and summary go here when it ends._
-So far, batches 2 and 3 shifted the traffic's domain mix by 0.18 and 0.24 and did not retrain;
-batch 4 shifted it by 0.36, over the 0.30 threshold, and started the first automatic retrain.
-Accuracy rose as the traffic drifted (70.6%, 72.1%, 71.2% against a reference of 69.7%), as the
-feasibility checks predicted.
+**The loop** ([reports/replay.md](reports/replay.md)): the controller replayed batches 2 to 8
+(7,000 best-of-4 requests, 19 failed) with no one stepping in. The domain-mix shift rose from 0.18
+to 0.61 and crossed the 0.30 threshold at batch 4, so batches 4 to 7 each started a retrain.
+Accuracy never fell (70.6% to 72.4% against version 1's reference of 69.7%), as the feasibility
+checks predicted. The gate rejected the first three new judges: their gains on the newest batch
+(+1.6, −1.2 and +0.6 points) were not confirmed by the paired test. Batch 7's judge was +4.4
+points better (90% lower bound +2.4) and no worse elsewhere, and its INT4 version was within 0.5
+points of FP16 and faster, so it shipped as version 2 in INT4. On batch 8 the mix shift against
+version 2's training mix was 0.23 (no retrain), and version 2 scored 76.5%.
+
+![Replay: mix shift and accuracy per batch](reports/figures/replay.png)
 
 Other reports: [data checks](reports/eda.md), [feasibility checks](reports/feasibility.md) (which
 showed that drifted traffic does not lower this judge's accuracy, so the retrain trigger is the
@@ -128,8 +133,9 @@ zone (it only holds caches); `infra/relocate_serve.sh` moves the serving VM with
 
 ## Costs
 
-_Total GCP spend is recorded in [infra/cost_log.md](infra/cost_log.md) at the end of the project,
-with what to delete to stop all charges._ GPU work runs on on-demand L4s (about $0.71 an hour for
+[infra/cost_log.md](infra/cost_log.md) lists what still costs money while idle (about $50 a month,
+mostly the two stopped GPU VMs' disks) and what can be deleted; the total spend is read from the
+billing console. GPU work runs on on-demand L4s (about $0.71 an hour for
 the serving VM, a `g2-standard-4`); VMs stop when their job ends.
 
 ## Limitations
@@ -141,5 +147,7 @@ the serving VM, a `g2-standard-4`); VMs stop when their job ends.
   it serves), and the accuracy check is only a safety net.
 - **The quality measure is a model.** Table 3 scores answers with a larger reward model, not
   people; Skywork's training data may overlap with HelpSteer3.
-- **One GPU.** With the project's quota, serving stops for about three hours per retrain during
-  the replay.
+- **One GPU.** With the project's quota, serving stops during each retrain: 11.4 hours over the
+  replay's four retrains, out of 29.9 hours of wall clock.
+- **A strict gate on small slices.** Each batch's gate slice is 500 pairs, so the paired test can
+  only confirm gains of about 3 points; smaller real gains are rejected (batches 4 to 6).

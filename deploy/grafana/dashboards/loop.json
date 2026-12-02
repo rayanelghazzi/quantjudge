@@ -34,7 +34,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "qj_loop_batch",
+          "expr": "last_over_time(qj_loop_batch[$__range])",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -67,7 +67,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "qj_loop_champion_version",
+          "expr": "last_over_time(qj_loop_champion_version[$__range])",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -100,7 +100,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "qj_loop_reference_accuracy",
+          "expr": "max_over_time(qj_loop_reference_accuracy[$__range])",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -135,7 +135,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "qj_loop_mix_shift_threshold",
+          "expr": "last_over_time(qj_loop_mix_shift_threshold[$__range])",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -151,7 +151,7 @@
     },
     {
       "id": 5,
-      "title": "Retrains",
+      "title": "Retrains started",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -170,7 +170,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum by (status) (qj_loop_retrains_total)",
+          "expr": "count(max_over_time(qj_loop_mix_shift[$__range]) >= scalar(last_over_time(qj_loop_mix_shift_threshold[$__range])))",
           "legendFormat": "{{status}}",
           "instant": true,
           "range": false
@@ -203,7 +203,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "qj_loop_mix_shift",
+          "expr": "max_over_time(qj_loop_mix_shift[$__range])",
           "legendFormat": "batch {{batch}}",
           "instant": true,
           "range": false
@@ -260,7 +260,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "qj_loop_batch_accuracy",
+          "expr": "max_over_time(qj_loop_batch_accuracy[$__range])",
           "legendFormat": "batch {{batch}}",
           "instant": true,
           "range": false
@@ -318,7 +318,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "qj_loop_drift_share",
+          "expr": "max_over_time(qj_loop_drift_share[$__range])",
           "legendFormat": "batch {{batch}}",
           "instant": true,
           "range": false
@@ -360,7 +360,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "qj_loop_embedding_auc",
+          "expr": "max_over_time(qj_loop_embedding_auc[$__range])",
           "legendFormat": "batch {{batch}}",
           "instant": true,
           "range": false
@@ -400,7 +400,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "qj_loop_domain_share",
+          "expr": "max_over_time(qj_loop_domain_share[$__range])",
           "legendFormat": "batch {{batch}} {{domain}}",
           "instant": true,
           "range": false
