@@ -363,6 +363,41 @@ def data_domain_clf() -> None:
 
 
 @app.command()
+def demo(
+    api: Annotated[str, typer.Option(help="The best-of-N API, through the tunnel")] = (
+        "http://127.0.0.1:8080"
+    ),
+    port: Annotated[int, typer.Option(help="Local port for the demo page")] = 8765,
+    tunnel: Annotated[bool, typer.Option(help="Open the IAP tunnel if the API is not up")] = True,
+    browser: Annotated[bool, typer.Option(help="Open the page in the browser")] = True,
+) -> None:
+    """Live demo: one best-of-N request, every candidate and its score, on a local page."""
+    import webbrowser
+
+    from quantjudge.demo import server
+
+    proc = None
+    if not server.api_up(api):
+        if not tunnel:
+            raise typer.Exit(f"API not reachable at {api}")
+        typer.echo("Opening the IAP tunnel to qj-serve…")
+        proc = server.open_tunnel()
+    httpd = server.serve(api, port)
+    url = f"http://127.0.0.1:{port}"
+    typer.echo(f"Demo page: {url}  (Ctrl+C to stop)")
+    if browser:
+        webbrowser.open(url)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+        if proc is not None:
+            proc.terminate()
+
+
+@app.command()
 def version() -> None:
     """Print the package version."""
     typer.echo(__version__)

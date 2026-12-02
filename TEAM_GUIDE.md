@@ -374,6 +374,24 @@ short screen recording) taken from the real run, in `reports/figures/demo/`:
 
 Keep the recording on a laptop, not online, so the talk depends on nothing but the slides.
 
+**The live demo (about 45 seconds, after the swap slide).** One real best-of-N request to judge v2
+on `qj-serve`: the page shows the four answers, the judge's score for each, the time for each step,
+and which answer was sent. It's the only live part of the talk; the loop stays recorded.
+
+- **Keep the GPU:** `infra/hold_serve.sh on 48` starts `qj-serve` if it's stopped, loads the
+  champion judge if none is loaded, and sends a tiny request every 40 minutes so the 60-minute idle
+  shutdown leaves it up (a stopped VM may not get an L4 back). `infra/hold_serve.sh status` shows
+  the hold; `infra/hold_serve.sh off --stop` ends it after the talk. About $0.71 an hour while held.
+- **Run the page:** `qj demo` opens the IAP tunnel if needed, serves the page on
+  http://127.0.0.1:8765 and opens it. It needs a laptop signed in to `gcloud` with access to the
+  project. If `qj` reports `No module named 'quantjudge'`, macOS has hidden the virtualenv's
+  `.pth` file; run `PYTHONPATH=src uv run --no-sync qj demo` instead.
+- **Before the talk:** run one prompt as a warm-up. The "Trick question" preset works well: on
+  2026-12-02 three of four answers said the feathers were lighter and the judge sent the only
+  correct one.
+- **If it fails on stage:** stay on the demo slide; it shows that run
+  ([reports/figures/demo/live-demo-trick-question.png](reports/figures/demo/live-demo-trick-question.png)).
+
 `scripts/demo_one_cycle.sh` still exists for showing one batch live outside the talk (it takes
 about 20 minutes and stops the serving VM for a retrain).
 
