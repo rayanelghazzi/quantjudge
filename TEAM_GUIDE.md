@@ -362,17 +362,16 @@ short screen recording) taken from the real run, in `reports/figures/demo/`:
    shift per batch going red past 0.30, accuracy per batch staying level, 4 retrains started,
    judge version 2 at the end. *Say:* "drift is measured without labels; when the mix moves past
    0.30, the loop retrains on its own."
-2. **GitHub Actions, one retrain run:** batch 7's run (46811555081): tests, pause serving, run
-   the cycle, resume serving. *Not captured yet: it needs a GitHub sign-in.* *Say:* "the
-   controller triggered this; nobody pressed a button."
-3. **The gate's decisions:** the deck's chart of the four replay retrains (estimate and 90%
+   (The retrain itself, a GitHub Actions workflow that runs the tests, pauses serving, trains and
+   gates, and resumes serving, is a sentence on the loop slide, not a separate step.)
+2. **The gate's decisions:** the deck's chart of the four replay retrains (estimate and 90%
    range; three cross zero and were rejected, batch 7's doesn't). *Say:* "a retrain only ships if
    the paired test confirms it is better."
-4. **MLflow registry** ([captured](reports/figures/demo/mlflow-registry.png)): version 2 (INT4,
+3. **MLflow registry** ([captured](reports/figures/demo/mlflow-registry.png)): version 2 (INT4,
    batches 1 to 7) is the champion, version 1 is "previous".
-5. **Grafana, service dashboard during a judge swap:** requests keep flowing, none fail
+4. **Grafana, service dashboard during a judge swap:** requests keep flowing, none fail
    ([already captured](reports/figures/grafana-service-swap.jpg)).
-6. **The replay timeline** (`reports/figures/replay.png`): the whole run on one slide.
+5. **The replay timeline** (`reports/figures/replay.png`): the whole run on one slide.
 
 Keep the recording on a laptop, not online, so the talk depends on nothing but the slides.
 
