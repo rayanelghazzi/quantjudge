@@ -33,7 +33,7 @@ without a billing export, which isn't set up. The deck's backup cost slide chart
 
 **Held for the live demo (from 2026-12-02 19:15 UTC):** `qj-serve` is running with judge v2 and a
 keep-alive request every 40 minutes (`infra/hold_serve.sh`), at about $0.71 an hour, until
-2026-12-04 19:15 UTC unless ended earlier with `infra/hold_serve.sh off --stop`.
+2026-12-03 06:00 UTC (1 AM Eastern, after the talk) unless ended earlier with `infra/hold_serve.sh off --stop`.
 
 **State after the replay:** `qj-serve` (g2-standard-4) and `qj-pipeline` (g2-standard-8) are
 stopped, so they cost nothing for compute; `qj-mlflow` (e2-micro, free tier) keeps running so
