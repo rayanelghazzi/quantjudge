@@ -372,29 +372,41 @@ def demo(
     browser: Annotated[bool, typer.Option(help="Open the page in the browser")] = True,
 ) -> None:
     """Live demo: one best-of-N request, every candidate and its score, on a local page."""
+    import threading
+    import time
     import webbrowser
 
     from quantjudge.demo import server
 
-    proc = None
+    procs: list = []
     if not server.api_up(api):
         if not tunnel:
             raise typer.Exit(f"API not reachable at {api}")
         typer.echo("Opening the IAP tunnel to qj-serve…")
-        proc = server.open_tunnel()
+        procs.append(server.open_tunnel())
     httpd = server.serve(api, port)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{port}"
     typer.echo(f"Demo page: {url}  (Ctrl+C to stop)")
     if browser:
         webbrowser.open(url)
     try:
-        httpd.serve_forever()
+        # IAP tunnels drop now and then; reopen ours whenever it has exited and the API is gone.
+        while True:
+            time.sleep(10)
+            if procs and procs[-1].poll() is not None and not server.api_up(api):
+                typer.echo("The tunnel closed; reopening it…")
+                try:
+                    procs.append(server.open_tunnel())
+                except RuntimeError as exc:
+                    typer.echo(f"  {exc}; retrying")
     except KeyboardInterrupt:
         pass
     finally:
+        httpd.shutdown()
         httpd.server_close()
-        if proc is not None:
-            proc.terminate()
+        for p in procs:
+            p.terminate()
 
 
 @app.command()
