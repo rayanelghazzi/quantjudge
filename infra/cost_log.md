@@ -33,6 +33,7 @@ MLflow stays reachable through `infra/tunnel.sh mlflow`.
 | `qj-mlflow` (e2-micro + 20 GB pd-standard, `us-central1-a`) | | ~$0 (free tier) | MLflow server |
 
 **Safe to delete now** (nothing depends on them): the three older snapshots, about $8 a month.
+The owner chose to keep them for now (2026-12-02), so nothing has been deleted.
 **After the course** (deleting these ends the project's ability to rerun): both GPU VMs and
 their disks, the latest snapshot, the Artifact Registry images, `qj-mlflow`, and the bucket
 (export anything you want to keep first; a copy of `results/` is in
