@@ -23,6 +23,9 @@ header{display:flex;align-items:center;gap:18px;padding:18px 32px;border-bottom:
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(184,65,47,.5)}70%{box-shadow:0 0 0 9px rgba(184,65,47,0)}100%{box-shadow:0 0 0 0 rgba(184,65,47,0)}}
 .status{margin-left:auto;font:600 15px var(--mono);color:var(--muted)}
 .status b{color:var(--navy)}
+.gf{font:700 15px var(--sans);color:#fff;background:var(--navy);text-decoration:none;padding:8px 14px;border-radius:6px;white-space:nowrap}
+.gf:hover{background:#0A3529}
+.meta a{color:var(--coral-d);font-weight:700}
 main{flex:1;display:grid;grid-template-columns:440px minmax(0,1fr);gap:28px;padding:26px 32px;min-height:0}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:22px}
 .lbl{font:700 13px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--coral);margin-bottom:10px}
@@ -85,6 +88,7 @@ textarea:focus{outline:none;border-color:var(--navy)}
   <div class="logo">quantjudge</div>
   <span class="live" id="live"><i></i>LIVE</span>
   <div class="status" id="status">connecting…</div>
+  <a class="gf" href="http://127.0.0.1:3000/d/qj-service/quantjudge-service?from=now-15m&amp;to=now&amp;refresh=5s&amp;kiosk" target="_blank" rel="noopener">Live dashboard in Grafana ↗</a>
 </header>
 <main>
   <section class="panel">
@@ -192,7 +196,7 @@ async function show(res){
   cards.forEach((d,i)=>d.classList.add(i===best?'win':'lose'));
   setStep(3,'done',sec((res.timings_ms||{}).total||0));
   const L=res.labels||{};
-  $('meta').innerHTML='Judge <b>'+esc(res.judge_version)+'</b> picked answer <b>'+(best+1)+'</b>. The drift monitor logged this prompt as <b>'+esc(L.domain||'?')+'</b>, language <b>'+esc(L.language||'?')+'</b>.';
+  $('meta').innerHTML='Judge <b>'+esc(res.judge_version)+'</b> picked answer <b>'+(best+1)+'</b>. The drift monitor logged this prompt as <b>'+esc(L.domain||'?')+'</b>, language <b>'+esc(L.language||'?')+'</b>. <a href="http://127.0.0.1:3000/d/qj-service/quantjudge-service?from=now-15m&amp;to=now&amp;refresh=5s&amp;kiosk" target="_blank" rel="noopener">See it arrive in Grafana →</a>';
   busy=false;$('go').disabled=false;
 }
 </script>

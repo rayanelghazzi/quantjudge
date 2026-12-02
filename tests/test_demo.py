@@ -73,3 +73,24 @@ def test_an_unreachable_api_is_reported_not_raised() -> None:
         assert "not reachable" in exc.read().decode()
     else:
         raise AssertionError("expected a 502")
+
+
+def test_background_traffic_sends_small_tagged_requests_until_stopped() -> None:
+    sent: list[dict] = []
+    stop = threading.Event()
+
+    def send(body: dict) -> None:
+        sent.append(body)
+        if len(sent) == 3:
+            stop.set()
+
+    assert server.background_traffic("http://x", stop, interval_s=0, send=send) == 3
+    assert {b["tag"] for b in sent} == {"demo-bg"}
+    assert all(b["n"] == 4 and b["max_tokens"] <= 100 for b in sent)
+
+
+def test_background_traffic_stops_on_its_own() -> None:
+    n = server.background_traffic(
+        "http://x", threading.Event(), interval_s=0, duration_s=0, send=lambda b: None
+    )
+    assert n == 0

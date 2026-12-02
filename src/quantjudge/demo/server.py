@@ -134,3 +134,48 @@ def open_tunnel(api_port: int = 8080, wait_s: float = 90) -> subprocess.Popen[by
         time.sleep(2)
     proc.terminate()
     raise RuntimeError("the API did not answer through the tunnel; is the judge loaded yet?")
+
+
+# Background traffic, so the live Grafana dashboard has moving lines to show. A mix of topics and
+# languages, short answers, tagged `demo-bg` so it stays apart from everything else in the logs.
+BACKGROUND_PROMPTS = [
+    "Give one tip for writing clear emails.",
+    "What does a GPU do, in one sentence?",
+    "Write a Python one-liner that reverses a list.",
+    "Explain recursion in two sentences.",
+    "What is the boiling point of water at sea level?",
+    "Name two benefits of unit tests.",
+    "¿Qué es el aprendizaje automático? Una frase.",
+    "Quelle est la capitale du Canada ?",
+    "How do I center a div with CSS?",
+    "Why is the sky blue? One sentence.",
+    "Write a SQL query that counts rows in a table called users.",
+    "Summarize what a reward model does in one sentence.",
+]
+
+
+def background_traffic(
+    api: str,
+    stop: Any,
+    interval_s: float = 10.0,
+    duration_s: float = 3 * 3600,
+    send: Any = None,
+) -> int:
+    """Send one small best-of-4 request every `interval_s` until `stop` is set or `duration_s` has
+    passed (so a forgotten `qj demo` can't keep the VM busy forever). Returns the number sent."""
+    send = send or (lambda body: _call(f"{api.rstrip('/')}/v1/best_of_n", body, timeout=120))
+    deadline = time.monotonic() + duration_s
+    sent = 0
+    while not stop.is_set() and time.monotonic() < deadline:
+        prompt = BACKGROUND_PROMPTS[sent % len(BACKGROUND_PROMPTS)]
+        send(
+            {
+                "messages": [{"role": "user", "content": prompt}],
+                "n": 4,
+                "max_tokens": 80,
+                "tag": "demo-bg",
+            }
+        )
+        sent += 1
+        stop.wait(interval_s)
+    return sent

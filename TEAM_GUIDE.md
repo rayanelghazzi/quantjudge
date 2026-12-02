@@ -386,6 +386,11 @@ and which answer was sent. It's the only live part of the talk; the loop stays r
   http://127.0.0.1:8765 and opens it. It needs a laptop signed in to `gcloud` with access to the
   project. If `qj` reports `No module named 'quantjudge'`, macOS has hidden the virtualenv's
   `.pth` file; run `PYTHONPATH=src uv run --no-sync qj demo` instead.
+- **Live Grafana:** `qj demo` also forwards Grafana (http://127.0.0.1:3000) and sends a small
+  background request every 10 seconds (tagged `demo-bg`, stops by itself after 3 hours; turn it off
+  with `--no-background`), so the service dashboard shows moving lines. The page's "Live dashboard
+  in Grafana" button opens it on the last 15 minutes, refreshing every 5 seconds. Start `qj demo`
+  at least 10 minutes before the talk so the charts have history.
 - **Before the talk:** run one prompt as a warm-up. The "Trick question" preset works well: on
   2026-12-02 three of four answers said the feathers were lighter and the judge sent the only
   correct one.

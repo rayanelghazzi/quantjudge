@@ -370,6 +370,10 @@ def demo(
     port: Annotated[int, typer.Option(help="Local port for the demo page")] = 8765,
     tunnel: Annotated[bool, typer.Option(help="Open the IAP tunnel if the API is not up")] = True,
     browser: Annotated[bool, typer.Option(help="Open the page in the browser")] = True,
+    background: Annotated[
+        bool, typer.Option(help="Send a small request every 10 s, so Grafana has live lines")
+    ] = True,
+    background_hours: Annotated[float, typer.Option(help="Stop the background traffic after")] = 3,
 ) -> None:
     """Live demo: one best-of-N request, every candidate and its score, on a local page."""
     import threading
@@ -390,6 +394,16 @@ def demo(
     typer.echo(f"Demo page: {url}  (Ctrl+C to stop)")
     if browser:
         webbrowser.open(url)
+    stop = threading.Event()
+    if background:
+        threading.Thread(
+            target=server.background_traffic,
+            args=(api, stop),
+            kwargs={"duration_s": background_hours * 3600},
+            daemon=True,
+        ).start()
+        typer.echo(f"Background traffic: one request every 10 s for {background_hours:g} h")
+    typer.echo("Grafana: http://127.0.0.1:3000/d/qj-service")
     try:
         # IAP tunnels drop now and then; reopen ours whenever it has exited and the API is gone.
         while True:
@@ -403,6 +417,7 @@ def demo(
     except KeyboardInterrupt:
         pass
     finally:
+        stop.set()
         httpd.shutdown()
         httpd.server_close()
         for p in procs:
