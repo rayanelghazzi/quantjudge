@@ -412,8 +412,8 @@ def demo(
                 typer.echo("The tunnel closed; reopening it…")
                 try:
                     procs.append(server.open_tunnel())
-                except RuntimeError as exc:
-                    typer.echo(f"  {exc}; retrying")
+                except Exception as exc:  # a gcloud or network blip must not end the demo
+                    typer.echo(f"  {exc}; retrying in 10 s")
     except KeyboardInterrupt:
         pass
     finally:
