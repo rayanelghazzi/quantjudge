@@ -58,3 +58,10 @@ their disks, the latest snapshot, the Artifact Registry images, `qj-mlflow`, and
 (export anything you want to keep first; a copy of `results/` is in
 `results/bucket-backup/final/`, which is not committed). Deleting the project itself removes
 everything at once.
+
+**Shut down (2026-12-03), after the talk.** The owner asked for nothing to keep billing. The
+`quantjudge` GCP project was shut down with `gcloud projects delete quantjudge`, which removes
+every resource above (VMs, disks, snapshots, Artifact Registry, bucket, secrets, Workload
+Identity) and stops all charges. Google keeps the project restorable for 30 days
+(`gcloud projects undelete quantjudge`, until about 2027-01-02); after that it is gone for good.
+No local copy of the bucket was taken. GitHub Actions jobs that use Google Cloud will fail from now on.
