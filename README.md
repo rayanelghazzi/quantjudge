@@ -133,10 +133,12 @@ zone (it only holds caches); `infra/relocate_serve.sh` moves the serving VM with
 
 ## Costs
 
-[infra/cost_log.md](infra/cost_log.md) lists what still costs money while idle (about $50 a month,
-mostly the two stopped GPU VMs' disks) and what can be deleted. The whole project billed $241.45
-(Nov 25 to Dec 2), 91% of it persistent disk, all covered by credits. GPU work runs on on-demand L4s (about $0.71 an hour for
-the serving VM, a `g2-standard-4`); VMs stop when their job ends.
+The whole project billed $241.45 (Nov 25 to Dec 3), 91% of it persistent disk, all covered by
+credits; see [infra/cost_log.md](infra/cost_log.md). GPU work ran on on-demand L4s (about $0.71 an
+hour for the serving VM, a `g2-standard-4`), and VMs stopped when their job ended. After the final
+presentation the Google Cloud project was shut down, so nothing runs and the bucket, registry and
+images are gone: rerunning the GPU parts needs a new project set up as in
+[OWNER_CHECKLIST.md](OWNER_CHECKLIST.md).
 
 ## Limitations
 
@@ -151,3 +153,8 @@ the serving VM, a `g2-standard-4`); VMs stop when their job ends.
   replay's four retrains, out of 29.9 hours of wall clock.
 - **A strict gate on small slices.** Each batch's gate slice is 500 pairs, so the paired test can
   only confirm gains of about 3 points; smaller real gains are rejected (batches 4 to 6).
+
+## License
+
+Code: [MIT](LICENSE). Data: [HelpSteer3](https://huggingface.co/datasets/nvidia/HelpSteer3) by NVIDIA,
+CC-BY-4.0.
